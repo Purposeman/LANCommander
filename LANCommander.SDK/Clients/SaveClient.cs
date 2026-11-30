@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using LANCommander.SDK.Abstractions;
@@ -88,50 +89,63 @@ namespace LANCommander.SDK.Services
 
         public async Task DownloadAsync(string installDirectory, Guid gameId, Guid? saveId = null)
         {
+            GameSave save;
+
+            // Resolve the save first, so the device's save state records exactly which one was restored
+            if (!saveId.HasValue)
+                save = await GetLatestAsync(gameId);
+            else
+                save = (await GetAsync(gameId))?.FirstOrDefault(s => s.Id == saveId.Value);
+
+            if (save == null)
+            {
+                logger?.LogWarning("Save {SaveId} for game {GameId} was not found on the server", saveId, gameId);
+                return;
+            }
+
+            await DownloadSaveAsync(installDirectory, gameId, save);
+        }
+
+        /// <summary>
+        /// Downloads and restores a specific save, then records it as this device's save state
+        /// </summary>
+        /// <returns>Whether the save was restored</returns>
+        public async Task<bool> DownloadSaveAsync(string installDirectory, Guid gameId, GameSave save)
+        {
             var manifest = await ManifestHelper.ReadAsync<SDK.Models.Manifest.Game>(installDirectory, gameId);
 
-            if (manifest != null)
+            if (manifest == null)
+                return false;
+
+            var destination = await DownloadAsync(save.Id, (changed) =>
             {
-                FileInfo destination;
+                OnDownloadProgress?.Invoke(changed);
+            }, () =>
+            {
+                OnDownloadComplete?.Invoke();
+            });
 
-                if (!saveId.HasValue)
-                {
-                    destination = await DownloadLatestAsync(manifest.Id, (changed) =>
-                    {
-                        OnDownloadProgress?.Invoke(changed);
-                    }, () =>
-                    {
-                        OnDownloadComplete?.Invoke();
-                    });
-                }
-                else
-                {
-                    destination = await DownloadAsync(saveId.Value, (changed) =>
-                    {
-                        OnDownloadProgress?.Invoke(changed);
-                    }, () =>
-                    {
-                        OnDownloadComplete?.Invoke();
-                    });
-                }
-                
-                if (!destination.Exists)
-                {
-                    logger?.LogWarning("Save archive was not downloaded for game {GameId}", gameId);
-                    return;
-                }
+            if (!destination.Exists)
+            {
+                logger?.LogWarning("Save archive was not downloaded for game {GameId}", gameId);
+                return false;
+            }
 
-                logger?.LogDebug("Save archive downloaded to {SaveTempLocation} for game {GameId}", destination, gameId);
+            logger?.LogDebug("Save archive downloaded to {SaveTempLocation} for game {GameId}", destination, gameId);
 
-                try
-                {
-                    await RestoreAsync(destination.FullName, installDirectory, gameId);
-                }
-                finally
-                {
-                    if (File.Exists(destination.FullName))
-                        File.Delete(destination.FullName);
-                }
+            try
+            {
+                if (!await RestoreAsync(destination.FullName, installDirectory, gameId))
+                    return false;
+
+                await WriteSaveStateAsync(installDirectory, gameId, save);
+
+                return true;
+            }
+            finally
+            {
+                if (File.Exists(destination.FullName))
+                    File.Delete(destination.FullName);
             }
         }
 
@@ -141,7 +155,8 @@ namespace LANCommander.SDK.Services
         /// <param name="archivePath">Path to the save archive (ZIP)</param>
         /// <param name="installDirectory">Install directory of the game the save belongs to</param>
         /// <param name="gameId">ID of the game, used for logging</param>
-        internal async Task RestoreAsync(string archivePath, string installDirectory, Guid gameId)
+        /// <returns>Whether the save was restored</returns>
+        internal async Task<bool> RestoreAsync(string archivePath, string installDirectory, Guid gameId)
         {
             string tempLocation = string.Empty;
 
@@ -260,10 +275,14 @@ namespace LANCommander.SDK.Services
 
                 // Clean up temp files
                 Directory.Delete(tempLocation, true);
+
+                return true;
             }
             catch (Exception ex)
             {
                 logger?.LogError(ex, "Failed to extract save files for game {GameId}", gameId);
+
+                return false;
             }
             finally
             {
@@ -303,7 +322,8 @@ namespace LANCommander.SDK.Services
                 .UploadAsync<GameSave>($"game-{manifest.Id}-save", stream);
         }
 
-        public async Task UploadAsync(string installDirectory, Guid gameId)
+        /// <returns>The uploaded save, or null if there were no save files to upload</returns>
+        public async Task<GameSave> UploadAsync(string installDirectory, Guid gameId)
         {
             using (var savePacker = new SavePacker(installDirectory))
             {
@@ -329,15 +349,121 @@ namespace LANCommander.SDK.Services
                     logger?.LogInformation("Uploading save for game {GameId}: {EntryCount} entries, {Size} bytes",
                         gameId, savePacker.EntryCount, stream.Length);
 
-                    await UploadAsync(stream, manifest);
+                    var save = await UploadAsync(stream, manifest);
 
                     logger?.LogDebug("Save uploaded for game {GameId} ({Size} bytes)", gameId, stream.Length);
+
+                    if (save != null)
+                        await WriteSaveStateAsync(installDirectory, gameId, save);
+
+                    return save;
                 }
                 else
                 {
                     logger?.LogDebug("No save files found to upload for game {GameId}", gameId);
+
+                    return null;
                 }
             }
+        }
+
+        public const string SaveStateFilename = "SaveState";
+
+        /// <summary>
+        /// Gets the save this device last uploaded or downloaded for the game
+        /// </summary>
+        /// <returns>The save state, or null if it is unknown</returns>
+        public SaveState GetSaveState(string installDirectory, Guid gameId)
+        {
+            var path = GameClient.GetMetadataFilePath(installDirectory, gameId, SaveStateFilename);
+
+            try
+            {
+                if (File.Exists(path))
+                    return JsonSerializer.Deserialize<SaveState>(File.ReadAllText(path));
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning(ex, "Could not read save state for game {GameId} at {Path}", gameId, path);
+            }
+
+            return null;
+        }
+
+        private async Task WriteSaveStateAsync(string installDirectory, Guid gameId, GameSave save)
+        {
+            var state = new SaveState
+            {
+                SaveId = save.Id,
+                CreatedOn = AsUtc(save.CreatedOn),
+            };
+
+            try
+            {
+                Directory.CreateDirectory(GameClient.GetMetadataDirectoryPath(installDirectory, gameId));
+
+                await File.WriteAllTextAsync(
+                    GameClient.GetMetadataFilePath(installDirectory, gameId, SaveStateFilename),
+                    JsonSerializer.Serialize(state));
+
+                logger?.LogDebug("Save state for game {GameId} set to save {SaveId} ({CreatedOn:o})", gameId, state.SaveId, state.CreatedOn);
+            }
+            catch (Exception ex)
+            {
+                logger?.LogError(ex, "Could not write save state for game {GameId}", gameId);
+            }
+        }
+
+        /// <summary>
+        /// Gets the last write time of the newest local file in the game's file save paths
+        /// </summary>
+        /// <returns>The time in UTC, or null if there are no local save files</returns>
+        public DateTime? GetNewestLocalSaveFileTime(string installDirectory, SDK.Models.Manifest.Game manifest)
+        {
+            DateTime? newest = null;
+
+            var savePaths = manifest?.SavePaths?
+                .Where(sp => sp.Type == Enums.SavePathType.File && EnvironmentHelper.SupportsCurrentRuntime(sp.Platforms)) ?? [];
+
+            foreach (var savePath in savePaths)
+            {
+                foreach (var entry in GetFileSavePathEntries(savePath, installDirectory) ?? [])
+                {
+                    var localPath = GetLocalPath(entry.ActualPath, installDirectory);
+
+                    IEnumerable<string> files;
+
+                    if (File.Exists(localPath))
+                        files = [localPath];
+                    else if (Directory.Exists(localPath))
+                        files = Directory.EnumerateFiles(localPath, "*", SearchOption.AllDirectories);
+                    else
+                        continue;
+
+                    foreach (var file in files)
+                    {
+                        var writeTime = File.GetLastWriteTimeUtc(file);
+
+                        if (newest == null || writeTime > newest)
+                            newest = writeTime;
+                    }
+                }
+            }
+
+            return newest;
+        }
+
+        /// <summary>
+        /// Save dates from the server are UTC, but are deserialized without a kind
+        /// </summary>
+        public static DateTime AsUtc(DateTime dateTime)
+        {
+            return dateTime.Kind switch
+            {
+                DateTimeKind.Utc => dateTime,
+                DateTimeKind.Local => dateTime.ToUniversalTime(),
+                _ => DateTime.SpecifyKind(dateTime, DateTimeKind.Utc),
+            };
         }
 
         public async Task DeleteAsync(Guid id)
