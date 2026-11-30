@@ -648,9 +648,11 @@ namespace LANCommander.SDK.Services
             {
                 var manifest = ManifestHelper.Read<SDK.Models.Manifest.Game>(installDirectory, gameId);
 
+                var userFolders = WinePrefixHelper.GetUserFolders(manifest, installDirectory);
+
                 foreach (var savePath in manifest?.SavePaths ?? [])
-                    foreach (var entry in saveClient.GetFileSavePathEntries(savePath, installDirectory) ?? [])
-                        paths.Add(Path.GetFullPath(entry.ActualPath.ExpandEnvironmentVariables(installDirectory)));
+                    foreach (var entry in saveClient.GetFileSavePathEntries(savePath, installDirectory, userFolders) ?? [])
+                        paths.Add(Path.GetFullPath(entry.ActualPath.ExpandEnvironmentVariables(installDirectory, folders: userFolders)));
             }
             catch (Exception ex)
             {
@@ -2972,6 +2974,9 @@ namespace LANCommander.SDK.Services
             // Retrieves and processes the base game manifest and its archive entries.
             var baseManifest = gameArchives.BaseGame.Manifest = manifests.FirstOrDefault(mf => mf.Type == GameType.MainGame)
                 ?? manifests.FirstOrDefault(mf => mf.ShowInLibrary == true);
+
+            // Addons run in the base game's Wine prefix
+            var userFolders = WinePrefixHelper.GetUserFolders(baseManifest, installDirectory);
             
             if (baseManifest != null)
             {
@@ -2979,7 +2984,7 @@ namespace LANCommander.SDK.Services
                 gameArchives.BaseGame.Entries.AddRange(entries);
                 manifests = manifests.Except([baseManifest]).ToList();
 
-                var savePathEntries = baseManifest.SavePaths?.SelectMany(p => saveClient.GetFileSavePathEntries(p, installDirectory)).ToList() ?? [];
+                var savePathEntries = baseManifest.SavePaths?.SelectMany(p => saveClient.GetFileSavePathEntries(p, installDirectory, userFolders)).ToList() ?? [];
                 gameArchives.BaseGame.SavePaths = savePathEntries;
             }
 
@@ -2997,7 +3002,7 @@ namespace LANCommander.SDK.Services
                 depArchiveInfo.Manifest = depManifest;
                 depArchiveInfo.Entries.AddRange(depEntries);
 
-                var savePathEntries = depManifest.SavePaths?.SelectMany(p => saveClient.GetFileSavePathEntries(p, installDirectory)).ToList() ?? [];
+                var savePathEntries = depManifest.SavePaths?.SelectMany(p => saveClient.GetFileSavePathEntries(p, installDirectory, userFolders)).ToList() ?? [];
                 
                 depArchiveInfo.SavePaths = savePathEntries;
             }

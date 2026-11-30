@@ -24,6 +24,7 @@ public class SavePacker : IDisposable
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
     private readonly string _installDirectory;
+    private readonly IReadOnlyDictionary<string, string> _userFolders;
     private readonly MemoryStream _stream;
     private readonly IWritableArchive<ZipWriterOptions> _archive;
     private readonly List<SDK.Models.Manifest.SavePath> _installDirectorySavePaths = new();
@@ -44,9 +45,11 @@ public class SavePacker : IDisposable
     /// Initialize the save packer, relying on the manifest for paths
     /// </summary>
     /// <param name="installDirectory">Root installation directory of the package, where the .lancommander directory is located.</param>
-    public SavePacker(string installDirectory)
+    /// <param name="userFolders">Where user folder variables point, when the game runs in a Wine prefix (see <see cref="WinePrefixHelper"/>)</param>
+    public SavePacker(string installDirectory, IReadOnlyDictionary<string, string> userFolders = null)
     {
         _installDirectory = installDirectory;
+        _userFolders = userFolders;
         _stream = new MemoryStream();
         _archive = ZipArchive.CreateArchive();
     }
@@ -206,7 +209,7 @@ public class SavePacker : IDisposable
     /// Gets the name of a file's entry in the archive (under Files/{savePathId}/). Files within the working
     /// directory are stored relative to it, anything else is stored by its deflated full path.
     /// </summary>
-    internal static string GetArchiveEntryName(string localPath, string localWorkingDirectory, string installDirectory)
+    internal static string GetArchiveEntryName(string localPath, string localWorkingDirectory, string installDirectory, IReadOnlyDictionary<string, string> userFolders = null)
     {
         var relativePath = Path.GetRelativePath(localWorkingDirectory, localPath);
 
@@ -217,7 +220,7 @@ public class SavePacker : IDisposable
             return relativePath.Replace('\\', '/');
 
         return localPath
-            .DeflateEnvironmentVariables(installDirectory)
+            .DeflateEnvironmentVariables(installDirectory, userFolders)
             .Replace('\\', '/')
             .TrimStart('/');
     }
@@ -227,7 +230,7 @@ public class SavePacker : IDisposable
     /// </summary>
     private string GetLocalPath(string path)
     {
-        var localPath = path.ExpandEnvironmentVariables(_installDirectory);
+        var localPath = path.ExpandEnvironmentVariables(_installDirectory, folders: _userFolders);
 
         if (Path.DirectorySeparatorChar == '/')
             return localPath.Replace('\\', Path.DirectorySeparatorChar);
@@ -252,13 +255,13 @@ public class SavePacker : IDisposable
                 if (IsMetadataPath(file))
                     continue;
 
-                var archivePath = $"{archiveBaseFolder}{GetArchiveEntryName(file, absoluteLocalWorkingDirectory, _installDirectory)}";
+                var archivePath = $"{archiveBaseFolder}{GetArchiveEntryName(file, absoluteLocalWorkingDirectory, _installDirectory, _userFolders)}";
                 _archive.AddEntry(archivePath, file);
             }
         }
         else if (File.Exists(absoluteFullLocalPath) && !IsMetadataPath(absoluteFullLocalPath))
         {
-            var archivePath = $"{archiveBaseFolder}{GetArchiveEntryName(absoluteFullLocalPath, absoluteLocalWorkingDirectory, _installDirectory)}";
+            var archivePath = $"{archiveBaseFolder}{GetArchiveEntryName(absoluteFullLocalPath, absoluteLocalWorkingDirectory, _installDirectory, _userFolders)}";
             _archive.AddEntry(archivePath, absoluteFullLocalPath);
         }
     }
@@ -279,7 +282,7 @@ public class SavePacker : IDisposable
 
         // Patterns match against the path relative to the working directory, using / as the separator
         var matchedFiles = candidateFiles
-            .Where(f => regex.IsMatch(GetArchiveEntryName(f, absoluteLocalWorkingDirectory, _installDirectory)))
+            .Where(f => regex.IsMatch(GetArchiveEntryName(f, absoluteLocalWorkingDirectory, _installDirectory, _userFolders)))
             .ToList();
 
         // A pattern that matches every file in the install directory (e.g. one that isn't anchored)

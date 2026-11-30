@@ -377,6 +377,58 @@ public class SaveRoundTripTests : IDisposable
         Assert.True(stream.Length > 0);
     }
 
+    // ── Wine prefix ───────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task UserFolderSave_FromWindows_RestoresIntoWinePrefix()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        var windowsProfile = Path.Combine(_root, "windows", "Users", "Player");
+        var savePath = FileSavePath(".*", "%USERPROFILE%/Documents/My Games/Game/", isRegex: true);
+        var manifest = Helpers.WinePrefixHelperTests.UmuManifest(Guid.NewGuid());
+        manifest.SavePaths = [savePath];
+
+        WriteFile(windowsProfile, "Documents/My Games/Game/savegame_0.dat", "from-windows");
+
+        // Packed where %USERPROFILE% is a real profile, as on Windows
+        using (var packer = new SavePacker(_sourceInstall, new Dictionary<string, string> { ["USERPROFILE"] = windowsProfile }))
+        {
+            packer.AddPaths(manifest.SavePaths);
+            await packer.AddManifestAsync(manifest);
+
+            var archivePath = Path.Combine(_root, "windows.zip");
+
+            await using (var file = File.Create(archivePath))
+                await (await packer.PackAsync()).CopyToAsync(file);
+
+            await _saveClient.RestoreAsync(archivePath, _targetInstall, manifest.Id);
+        }
+
+        Assert.Empty(_logger.Errors);
+        Assert.Equal("from-windows", ReadFile(_targetInstall, ".umu/drive_c/users/steamuser/Documents/My Games/Game/savegame_0.dat"));
+    }
+
+    [Fact]
+    public async Task UserFolderSave_InWinePrefix_IsPackedAndFoundLocally()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        var manifest = Helpers.WinePrefixHelperTests.UmuManifest(Guid.NewGuid());
+        manifest.SavePaths = [FileSavePath(".*", "%USERPROFILE%/Documents/My Games/Game/", isRegex: true)];
+
+        WriteFile(_sourceInstall, ".umu/drive_c/users/steamuser/Documents/My Games/Game/savegame_0.dat", "from-linux");
+
+        var stream = await _saveClient.PackAsync(_sourceInstall, manifest);
+
+        using var archive = SharpCompress.Archives.Zip.ZipArchive.OpenArchive(stream);
+
+        Assert.Contains(archive.Entries, e => e.Key == $"Files/{manifest.SavePaths.First().Id}/savegame_0.dat");
+        Assert.NotNull(_saveClient.GetNewestLocalSaveFileTime(_sourceInstall, manifest));
+    }
+
     private sealed class RecordingLogger<T> : ILogger<T>
     {
         public List<string> Errors { get; } = new();

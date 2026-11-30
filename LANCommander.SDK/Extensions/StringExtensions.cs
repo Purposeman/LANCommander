@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using YamlDotNet.Core.Tokens;
 using static System.Environment;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace LANCommander.SDK.Extensions
 {
@@ -55,12 +56,16 @@ namespace LANCommander.SDK.Extensions
             return input.IndexOf(search, StringComparison.OrdinalIgnoreCase) != -1;
         }
 
-        public static string ExpandEnvironmentVariables(this string path, string installDirectory, bool skipSlashes = false)
+        /// <param name="folders">Folders that take the place of variables, e.g. the user folders in a Wine prefix (see <see cref="Helpers.WinePrefixHelper"/>)</param>
+        public static string ExpandEnvironmentVariables(this string path, string installDirectory, bool skipSlashes = false, IReadOnlyDictionary<string, string> folders = null)
         {
             path = path.Replace("{InstallDir}", installDirectory);
 
             if (!skipSlashes)
                 path = path.Replace('/', Path.DirectorySeparatorChar);
+
+            foreach (var folder in folders ?? new Dictionary<string, string>())
+                path = path.Replace($"%{folder.Key}%", folder.Value, StringComparison.OrdinalIgnoreCase);
 
             SpecialFolder[] supportedSpecialFolders = new SpecialFolder[]
             {
@@ -92,8 +97,22 @@ namespace LANCommander.SDK.Extensions
             return path.TrimEnd(Path.DirectorySeparatorChar);
         }
 
-        public static string DeflateEnvironmentVariables(this string path, string installDirectory)
+        /// <param name="folders">Folders that are written as variables, e.g. the user folders in a Wine prefix (see <see cref="Helpers.WinePrefixHelper"/>)</param>
+        public static string DeflateEnvironmentVariables(this string path, string installDirectory, IReadOnlyDictionary<string, string> folders = null)
         {
+            // Before the install directory, as a Wine prefix is usually inside it. Longest first, so
+            // %APPDATA% wins over the %USERPROFILE% it is inside of.
+            foreach (var folder in (folders ?? new Dictionary<string, string>()).OrderByDescending(f => f.Value.Length))
+            {
+                var value = folder.Value.TrimEnd(Path.DirectorySeparatorChar);
+
+                if (path.Equals(value, StringComparison.Ordinal) || path.StartsWith(value + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                {
+                    path = $"%{folder.Key}%" + path.Substring(value.Length);
+                    break;
+                }
+            }
+
             path = path.Replace(installDirectory.TrimEnd(Path.DirectorySeparatorChar), "{InstallDir}");
 
             SpecialFolder[] supportedSpecialFolders = new SpecialFolder[]

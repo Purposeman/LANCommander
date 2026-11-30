@@ -181,6 +181,11 @@ namespace LANCommander.SDK.Services
 
                 var manifest = await ManifestHelper.ReadAsync<SDK.Models.Manifest.Game>(tempLocation);
 
+                // The save may come from another host, so where the game keeps its user folders here is
+                // decided by the installed manifest
+                var installedManifest = await ManifestHelper.ReadAsync<SDK.Models.Manifest.Game>(installDirectory, gameId);
+                var userFolders = WinePrefixHelper.GetUserFolders(installedManifest ?? manifest, installDirectory);
+
                 #region Move files
                 var tempLocationFilePath = "Files";
 
@@ -192,15 +197,15 @@ namespace LANCommander.SDK.Services
                 {
                     // Regex matches are resolved from what was packed, as the files may not exist locally yet
                     var entries = savePath.IsRegex
-                        ? GetArchivedSavePathEntries(savePath, Path.Combine(tempLocation, tempLocationFilePath, savePath.Id.ToString()), installDirectory)
-                        : GetFileSavePathEntries(savePath, installDirectory) ?? [];
+                        ? GetArchivedSavePathEntries(savePath, Path.Combine(tempLocation, tempLocationFilePath, savePath.Id.ToString()), installDirectory, userFolders)
+                        : GetFileSavePathEntries(savePath, installDirectory, userFolders) ?? [];
 
                     logger?.LogTrace("Processing save path {SavePathId} with {EntryCount} entries", savePath.Id, entries.Count());
 
                     foreach (var entry in entries)
                     {
                         var entryPath = Path.Combine(tempLocation, tempLocationFilePath, savePath.Id.ToString(), entry.ArchivePath.Replace('/', Path.DirectorySeparatorChar));
-                        var destinationPath = entry.ActualPath.ExpandEnvironmentVariables(installDirectory);
+                        var destinationPath = entry.ActualPath.ExpandEnvironmentVariables(installDirectory, folders: userFolders);
 
                         if (File.Exists(entryPath))
                         {
@@ -293,7 +298,7 @@ namespace LANCommander.SDK.Services
 
         public async Task<Stream> PackAsync(string installDirectory, SDK.Models.Manifest.Game manifest)
         {
-            using (var savePacker = new SavePacker(installDirectory))
+            using (var savePacker = new SavePacker(installDirectory, WinePrefixHelper.GetUserFolders(manifest, installDirectory)))
             {
                 if (manifest?.SavePaths.Any() ?? false)
                     savePacker.AddPaths(manifest.SavePaths.Where(sp => EnvironmentHelper.SupportsCurrentRuntime(sp.Platforms)));
@@ -325,9 +330,10 @@ namespace LANCommander.SDK.Services
         /// <returns>The uploaded save, or null if there were no save files to upload</returns>
         public async Task<GameSave> UploadAsync(string installDirectory, Guid gameId)
         {
-            using (var savePacker = new SavePacker(installDirectory))
+            var manifest = await ManifestHelper.ReadAsync<SDK.Models.Manifest.Game>(installDirectory, gameId);
+
+            using (var savePacker = new SavePacker(installDirectory, WinePrefixHelper.GetUserFolders(manifest, installDirectory)))
             {
-                var manifest = await ManifestHelper.ReadAsync<SDK.Models.Manifest.Game>(installDirectory, gameId);
 
                 if (manifest?.SavePaths?.Any() ?? false)
                     savePacker.AddPaths(manifest.SavePaths.Where(sp => EnvironmentHelper.SupportsCurrentRuntime(sp.Platforms)));
@@ -422,14 +428,16 @@ namespace LANCommander.SDK.Services
         {
             DateTime? newest = null;
 
+            var userFolders = WinePrefixHelper.GetUserFolders(manifest, installDirectory);
+
             var savePaths = manifest?.SavePaths?
                 .Where(sp => sp.Type == Enums.SavePathType.File && EnvironmentHelper.SupportsCurrentRuntime(sp.Platforms)) ?? [];
 
             foreach (var savePath in savePaths)
             {
-                foreach (var entry in GetFileSavePathEntries(savePath, installDirectory) ?? [])
+                foreach (var entry in GetFileSavePathEntries(savePath, installDirectory, userFolders) ?? [])
                 {
-                    var localPath = GetLocalPath(entry.ActualPath, installDirectory);
+                    var localPath = GetLocalPath(entry.ActualPath, installDirectory, userFolders);
 
                     IEnumerable<string> files;
 
@@ -480,11 +488,12 @@ namespace LANCommander.SDK.Services
         /// Gets the entries for a file save path as they exist on the local disk. Regex save paths only
         /// return files that currently exist, so use the archive's contents when restoring them.
         /// </summary>
-        public IEnumerable<SavePathEntry> GetFileSavePathEntries(SDK.Models.Manifest.SavePath savePath, string installDirectory)
+        /// <param name="userFolders">Where user folder variables point, when the game runs in a Wine prefix (see <see cref="WinePrefixHelper"/>)</param>
+        public IEnumerable<SavePathEntry> GetFileSavePathEntries(SDK.Models.Manifest.SavePath savePath, string installDirectory, IReadOnlyDictionary<string, string> userFolders = null)
         {
             IEnumerable<string> localPaths;
 
-            var workingDirectory = GetLocalPath(SavePacker.GetWorkingDirectory(savePath.WorkingDirectory), installDirectory);
+            var workingDirectory = GetLocalPath(SavePacker.GetWorkingDirectory(savePath.WorkingDirectory), installDirectory, userFolders);
 
             if (savePath.IsRegex)
             {
@@ -492,14 +501,14 @@ namespace LANCommander.SDK.Services
 
                 if (Directory.Exists(workingDirectory))
                     localPaths = Directory.GetFiles(workingDirectory, "*", SearchOption.AllDirectories)
-                        .Where(p => regex.IsMatch(SavePacker.GetArchiveEntryName(p, workingDirectory, installDirectory)))
+                        .Where(p => regex.IsMatch(SavePacker.GetArchiveEntryName(p, workingDirectory, installDirectory, userFolders)))
                         .ToList();
                 else
                     localPaths = [];
             }
             else
             {
-                var localPath = Path.Combine(workingDirectory, GetLocalPath(savePath.Path, installDirectory));
+                var localPath = Path.Combine(workingDirectory, GetLocalPath(savePath.Path, installDirectory, userFolders));
 
                 localPaths = new[] { localPath };
             }
@@ -508,11 +517,11 @@ namespace LANCommander.SDK.Services
 
             foreach (var localPath in localPaths)
             {
-                var actualPath = localPath.DeflateEnvironmentVariables(installDirectory);
+                var actualPath = localPath.DeflateEnvironmentVariables(installDirectory, userFolders);
 
                 entries.Add(new SavePathEntry
                 {
-                    ArchivePath = SavePacker.GetArchiveEntryName(localPath, workingDirectory, installDirectory),
+                    ArchivePath = SavePacker.GetArchiveEntryName(localPath, workingDirectory, installDirectory, userFolders),
                     ActualPath = actualPath.Replace(Path.DirectorySeparatorChar, '/')
                 });
             }
@@ -522,31 +531,31 @@ namespace LANCommander.SDK.Services
             return entries;
         }
 
-        private IEnumerable<SavePathEntry> GetArchivedSavePathEntries(SDK.Models.Manifest.SavePath savePath, string archiveDirectory, string installDirectory)
+        private IEnumerable<SavePathEntry> GetArchivedSavePathEntries(SDK.Models.Manifest.SavePath savePath, string archiveDirectory, string installDirectory, IReadOnlyDictionary<string, string> userFolders)
         {
             if (!Directory.Exists(archiveDirectory))
                 return [];
 
-            var workingDirectory = GetLocalPath(SavePacker.GetWorkingDirectory(savePath.WorkingDirectory), installDirectory);
+            var workingDirectory = GetLocalPath(SavePacker.GetWorkingDirectory(savePath.WorkingDirectory), installDirectory, userFolders);
 
             return Directory.GetFiles(archiveDirectory, "*", SearchOption.AllDirectories)
                 .Select(file =>
                 {
                     var archivePath = Path.GetRelativePath(archiveDirectory, file).Replace('\\', '/');
-                    var localPath = Path.Combine(workingDirectory, GetLocalPath(archivePath, installDirectory));
+                    var localPath = Path.Combine(workingDirectory, GetLocalPath(archivePath, installDirectory, userFolders));
 
                     return new SavePathEntry
                     {
                         ArchivePath = archivePath,
-                        ActualPath = localPath.DeflateEnvironmentVariables(installDirectory).Replace(Path.DirectorySeparatorChar, '/'),
+                        ActualPath = localPath.DeflateEnvironmentVariables(installDirectory, userFolders).Replace(Path.DirectorySeparatorChar, '/'),
                     };
                 })
                 .ToList();
         }
 
-        public string GetLocalPath(string path, string installDirectory)
+        public string GetLocalPath(string path, string installDirectory, IReadOnlyDictionary<string, string> userFolders = null)
         {
-            var localPath = path.ExpandEnvironmentVariables(installDirectory);
+            var localPath = path.ExpandEnvironmentVariables(installDirectory, folders: userFolders);
 
             if (Path.DirectorySeparatorChar == '/')
                 localPath = localPath.Replace('\\', Path.DirectorySeparatorChar);
