@@ -3138,19 +3138,34 @@ namespace LANCommander.SDK.Services
                                 {
                                     logger?.LogDebug("No saves found on server for game {GameId}", manifest.Id);
                                 }
-                                else if (lastRun == null)
-                                {
-                                    logger?.LogInformation("Downloading save for game {GameId} (first run, save date: {SaveDate})", manifest.Id, latestSave.CreatedOn);
-                                    await saveClient.DownloadAsync(installDirectory, manifest.Id);
-                                }
-                                else if (latestSave.CreatedOn > lastRun)
-                                {
-                                    logger?.LogInformation("Downloading newer save for game {GameId} (save date: {SaveDate}, last run: {LastRun})", manifest.Id, latestSave.CreatedOn, lastRun);
-                                    await saveClient.DownloadAsync(installDirectory, manifest.Id);
-                                }
                                 else
                                 {
-                                    logger?.LogDebug("Save for game {GameId} is up to date (save date: {SaveDate}, last run: {LastRun})", manifest.Id, latestSave.CreatedOn, lastRun);
+                                    // Decide from what this device last synced, not from play sessions,
+                                    // which come from every device and would hide another device's save
+                                    var saveState = saveClient.GetSaveState(installDirectory, manifest.Id);
+                                    var latestSaveDate = SaveClient.AsUtc(latestSave.CreatedOn);
+                                    var newestLocalFile = saveClient.GetNewestLocalSaveFileTime(installDirectory, manifest);
+
+                                    if (newestLocalFile == null)
+                                    {
+                                        logger?.LogInformation("Downloading save {SaveId} for game {GameId} (no local save files, save date: {SaveDate:o})", latestSave.Id, manifest.Id, latestSaveDate);
+                                        await saveClient.DownloadSaveAsync(installDirectory, manifest.Id, latestSave);
+                                    }
+                                    else if (saveState?.SaveId == latestSave.Id)
+                                    {
+                                        logger?.LogDebug("Save {SaveId} for game {GameId} is up to date on this device (save date: {SaveDate:o})", latestSave.Id, manifest.Id, latestSaveDate);
+                                    }
+                                    else if (newestLocalFile > latestSaveDate)
+                                    {
+                                        logger?.LogWarning("Keeping local save for game {GameId}: local files ({LocalDate:o}) are newer than the server's latest save {SaveId} ({SaveDate:o}), last synced save on this device: {LocalSaveId}",
+                                            manifest.Id, newestLocalFile, latestSave.Id, latestSaveDate, saveState?.SaveId);
+                                    }
+                                    else
+                                    {
+                                        logger?.LogInformation("Downloading save {SaveId} for game {GameId} (save date: {SaveDate:o}, last synced save on this device: {LocalSaveId}, local files: {LocalDate:o})",
+                                            latestSave.Id, manifest.Id, latestSaveDate, saveState?.SaveId, newestLocalFile);
+                                        await saveClient.DownloadSaveAsync(installDirectory, manifest.Id, latestSave);
+                                    }
                                 }
                             }
                             catch (HttpRequestException ex)
