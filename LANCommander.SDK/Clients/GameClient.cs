@@ -3326,9 +3326,11 @@ namespace LANCommander.SDK.Services
                     {
                         logger?.LogDebug("Uploading save for game {GameId}", manifest.Id);
 
+                        GameSave save;
+
                         try
                         {
-                            await saveClient.UploadAsync(installDirectory, manifest.Id);
+                            save = await saveClient.UploadAsync(installDirectory, manifest.Id);
                         }
                         catch (Exception ex)
                         {
@@ -3336,7 +3338,10 @@ namespace LANCommander.SDK.Services
                             throw;
                         }
 
-                        logger?.LogInformation("Save uploaded successfully for game {GameId}", manifest.Id);
+                        if (save != null)
+                            logger?.LogInformation("Save {SaveId} uploaded successfully for game {GameId}", save.Id, manifest.Id);
+                        else
+                            logger?.LogInformation("No save uploaded for game {GameId}, as there were no save files", manifest.Id);
 
                         return true;
                     });
