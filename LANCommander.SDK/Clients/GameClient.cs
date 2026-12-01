@@ -3021,9 +3021,32 @@ namespace LANCommander.SDK.Services
             return toolId != Guid.Empty;
         }
 
+        /// <summary>
+        /// The connection to the server drops when the launcher stays open over e.g. sleep, and isn't
+        /// restored on its own. Saves would then silently not be synced, so reconnect first.
+        /// </summary>
+        private async Task EnsureConnectedAsync()
+        {
+            if (connectionClient.IsConnected() || connectionClient.IsOfflineMode() || !connectionClient.IsConfigured())
+                return;
+
+            logger?.LogInformation("Not connected to server, reconnecting");
+
+            try
+            {
+                await connectionClient.ConnectAsync();
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning(ex, "Could not reconnect to server");
+            }
+        }
+
         public async Task RunAsync(string installDirectory, Guid gameId, Models.Manifest.Action action, DateTime? lastRun, string args = "")
         {
             var isToolAction = TryGetActionOwnerTool(action, out var toolId);
+
+            await EnsureConnectedAsync();
 
             var screen = DisplayHelper.GetScreen();
 
@@ -3318,6 +3341,8 @@ namespace LANCommander.SDK.Services
 
         private async Task UploadSavesAsync(ICollection<SDK.Models.Manifest.Game> manifests, string installDirectory)
         {
+            await EnsureConnectedAsync();
+
             if (connectionClient.IsConnected())
             {
                 foreach (var manifest in manifests)
