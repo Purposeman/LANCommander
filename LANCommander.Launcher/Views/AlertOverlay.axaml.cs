@@ -30,10 +30,13 @@ public partial class AlertOverlay : UserControl
     }
 
     /// <summary>An alert that asks the user to confirm, with <paramref name="confirmText"/> on its OK button.</summary>
-    public AlertOverlay(string title, string message, string confirmText) : this(title, message)
+    public AlertOverlay(string title, string message, string confirmText, string? cancelText = null) : this(title, message)
     {
         OkButton.Content = confirmText;
         CancelButton.IsVisible = true;
+
+        if (cancelText != null)
+            CancelButton.Content = cancelText;
     }
 
     private void OK_Click(object? sender, RoutedEventArgs e)
@@ -62,8 +65,8 @@ public partial class AlertOverlay : UserControl
     /// Asks the user to confirm, in an overlay centered in the main window. Returns true when they
     /// choose <paramref name="confirmText"/>, false when they cancel or dismiss it.
     /// </summary>
-    public static Task<bool> ConfirmAsync(string title, string message, string confirmText) =>
-        ShowAsync(new AlertOverlay(title, message, confirmText));
+    public static Task<bool> ConfirmAsync(string title, string message, string confirmText, string? cancelText = null) =>
+        ShowAsync(new AlertOverlay(title, message, confirmText, cancelText));
 
     private static async Task<bool> ShowAsync(AlertOverlay overlay)
     {

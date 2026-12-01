@@ -418,6 +418,9 @@ public partial class App : Application
         // One script debugger window per game, opened from the game's action bar or context menu.
         services.AddSingleton<ScriptDebuggerWindowService>();
 
+        // Asks which save to use when a game starts and the server's differs from this computer's
+        services.AddSingleton<LANCommander.SDK.Abstractions.ISaveSyncPrompt, SaveSyncPrompt>();
+
         // Input
         services.AddSingleton<GamepadService>();
 
