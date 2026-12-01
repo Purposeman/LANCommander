@@ -9,6 +9,8 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using LibVLCSharp.Shared;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace LANCommander.Launcher.Helpers;
 
@@ -39,9 +41,13 @@ internal sealed class VideoFrameRenderer : IFrameAnimation
                     _ = SharedLibVLC;
                     s_available = true;
                 }
-                catch
+                catch (Exception ex)
                 {
                     s_available = false;
+
+                    // Without this a missing or broken libvlc just means no videos, with nothing to say why
+                    App.Services?.GetService<ILogger<VideoFrameRenderer>>()?.LogError(ex,
+                        "Could not load libvlc (bundled: {BundledPath}), so videos can't play", GetBundledLibVlcPath() ?? "none");
                 }
             }
 
@@ -75,6 +81,29 @@ internal sealed class VideoFrameRenderer : IFrameAnimation
         return Directory.Exists(candidate) ? candidate : null;
     }
 
+    /// <summary>
+    /// On Linux, libvlc looks for libvlccore and its plugins where it was installed when built,
+    /// not next to itself. Loading libvlccore from the bundle first satisfies libvlc's dependency
+    /// on it, and VLC_PLUGIN_PATH points VLC at the bundled plugins.
+    /// </summary>
+    private static void PrepareBundledLinuxLibVlc(string bundledPath)
+    {
+        var pluginPath = Path.Combine(bundledPath, "plugins");
+
+        // Set in the native environment: on Linux, Environment.SetEnvironmentVariable only changes
+        // .NET's own copy, which libvlc doesn't read. Overwrite 0 keeps one set by the user.
+        if (Directory.Exists(pluginPath))
+            setenv("VLC_PLUGIN_PATH", pluginPath, 0);
+
+        var libVlcCore = Path.Combine(bundledPath, "libvlccore.so.9");
+
+        if (File.Exists(libVlcCore))
+            NativeLibrary.Load(libVlcCore);
+    }
+
+    [DllImport("libc", SetLastError = true)]
+    private static extern int setenv(string name, string value, int overwrite);
+
     internal static LibVLC SharedLibVLC
     {
         get
@@ -83,7 +112,12 @@ internal sealed class VideoFrameRenderer : IFrameAnimation
             {
                 var bundledPath = GetBundledLibVlcPath();
                 if (bundledPath != null)
+                {
+                    if (OperatingSystem.IsLinux())
+                        PrepareBundledLinuxLibVlc(bundledPath);
+
                     Core.Initialize(bundledPath);
+                }
 
                 s_libVLC = new LibVLC("--quiet", "--no-video-title-show");
             }
