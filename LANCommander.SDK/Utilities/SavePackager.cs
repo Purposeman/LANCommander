@@ -28,6 +28,7 @@ public class SavePacker : IDisposable
     private readonly MemoryStream _stream;
     private readonly IWritableArchive<ZipWriterOptions> _archive;
     private readonly List<SDK.Models.Manifest.SavePath> _installDirectorySavePaths = new();
+    private readonly List<SDK.Models.Manifest.SavePath> _invalidPatternSavePaths = new();
 
     // SharpCompress opens every added file as soon as it is added and holds the handle until the
     // archive is disposed. Packing disposes the archive so the save files aren't locked while the
@@ -40,6 +41,12 @@ public class SavePacker : IDisposable
     /// wrong place and pack the entire game instead of its saves.
     /// </summary>
     public IReadOnlyList<SDK.Models.Manifest.SavePath> InstallDirectorySavePaths => _installDirectorySavePaths;
+
+    /// <summary>
+    /// Regex save paths whose pattern isn't a valid regular expression. They are skipped, so the
+    /// other save paths are still packed.
+    /// </summary>
+    public IReadOnlyList<SDK.Models.Manifest.SavePath> InvalidPatternSavePaths => _invalidPatternSavePaths;
 
     /// <summary>
     /// Initialize the save packer, relying on the manifest for paths
@@ -198,6 +205,23 @@ public class SavePacker : IDisposable
     }
 
     /// <summary>
+    /// Creates the regular expression of a regex save path, or returns false if it isn't valid
+    /// </summary>
+    internal static bool TryCreatePattern(string pattern, out Regex regex)
+    {
+        try
+        {
+            regex = new Regex(pattern ?? string.Empty);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            regex = null;
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Save paths without a working directory are relative to the install directory
     /// </summary>
     internal static string GetWorkingDirectory(string workingDirectory)
@@ -273,7 +297,11 @@ public class SavePacker : IDisposable
         if (!Directory.Exists(absoluteLocalWorkingDirectory))
             return;
 
-        var regex = new Regex(savePath.Path);
+        if (!TryCreatePattern(savePath.Path, out var regex))
+        {
+            _invalidPatternSavePaths.Add(savePath);
+            return;
+        }
 
         var candidateFiles = Directory
             .GetFiles(absoluteLocalWorkingDirectory, "*", SearchOption.AllDirectories)

@@ -311,6 +311,34 @@ public class SaveRoundTripTests : IDisposable
     }
 
     [Fact]
+    public async Task Regex_InvalidPattern_IsSkippedAndOtherPathsArePacked()
+    {
+        WriteFile(_sourceInstall, "slot1.sav", "one");
+        WriteFile(_sourceInstall, "My Games/settings.ini", "ignored");
+
+        // A Windows path in a regex save path: \M isn't a valid escape
+        var invalid = FileSavePath(@"Documents\My Games", isRegex: true);
+        var manifest = Manifest(invalid, FileSavePath("slot1.sav"));
+
+        using var packer = new SavePacker(_sourceInstall);
+        packer.AddPaths(manifest.SavePaths);
+
+        Assert.Equal([invalid], packer.InvalidPatternSavePaths);
+        Assert.Equal(1, packer.EntryCount);
+    }
+
+    [Fact]
+    public void Regex_InvalidPattern_HasNoLocalEntries()
+    {
+        WriteFile(_sourceInstall, "My Games/settings.ini", "ignored");
+
+        var entries = _saveClient.GetFileSavePathEntries(FileSavePath(@"Documents\My Games", isRegex: true), _sourceInstall);
+
+        Assert.Empty(entries);
+        Assert.Single(_logger.Errors);
+    }
+
+    [Fact]
     public async Task Regex_RestoresIntoSameInstallAfterDeletion()
     {
         WriteFile(_sourceInstall, "slot1.sav", "one");

@@ -343,6 +343,11 @@ namespace LANCommander.SDK.Services
                         "Save path {SavePathId} ({SavePath}) for {GameTitle} ({GameId}) matches the entire install directory, so the whole game is being packed as a save. Check the game's save paths on the server.",
                         savePath.Id, savePath.Path, manifest.Title, gameId);
 
+                foreach (var savePath in savePacker.InvalidPatternSavePaths)
+                    logger?.LogError(
+                        "Save path {SavePathId} ({SavePath}) for {GameTitle} ({GameId}) is marked as regex but isn't a valid regular expression, so it's skipped. Check the game's save paths on the server.",
+                        savePath.Id, savePath.Path, manifest.Title, gameId);
+
                 if (savePacker.HasEntries())
                 {
                     logger?.LogDebug("Packing {EntryCount} save entries for game {GameId}", savePacker.EntryCount, gameId);
@@ -497,9 +502,12 @@ namespace LANCommander.SDK.Services
 
             if (savePath.IsRegex)
             {
-                var regex = new Regex(savePath.Path);
-
-                if (Directory.Exists(workingDirectory))
+                if (!SavePacker.TryCreatePattern(savePath.Path, out var regex))
+                {
+                    logger?.LogError("Save path {SavePathId} ({SavePath}) is marked as regex but isn't a valid regular expression, so it's skipped", savePath.Id, savePath.Path);
+                    localPaths = [];
+                }
+                else if (Directory.Exists(workingDirectory))
                     localPaths = Directory.GetFiles(workingDirectory, "*", SearchOption.AllDirectories)
                         .Where(p => regex.IsMatch(SavePacker.GetArchiveEntryName(p, workingDirectory, installDirectory, userFolders)))
                         .ToList();
