@@ -66,16 +66,19 @@ namespace LANCommander.Launcher.Services
             }
         }
 
-        public async Task UploadAsync(string installDirectory, Guid gameId)
+        /// <returns>The uploaded save, or null if there were no save files to upload</returns>
+        public async Task<GameSave> UploadAsync(string installDirectory, Guid gameId)
         {
             using (var op = Logger.BeginDebugOperation("Uploading save"))
             {
                 op.Enrich("GameId", gameId);
                 op.Enrich("InstallDirectory", installDirectory);
                 
-                await saveClient.UploadAsync(installDirectory, gameId);
+                var save = await saveClient.UploadAsync(installDirectory, gameId);
                 
                 op.Complete();
+
+                return save;
             }
         }
 

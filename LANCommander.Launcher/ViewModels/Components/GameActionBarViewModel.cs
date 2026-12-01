@@ -1698,10 +1698,19 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
                 {
                     try
                     {
-                        await saveService.UploadAsync(installDir!, GameId);
+                        var save = await saveService.UploadAsync(installDir!, GameId);
                         await ReloadSavesAsync(savesVm);
-                        savesSection.Status = "Uploaded";
-                        _logger.LogInformation("Uploaded save for game {GameId} ({Title})", GameId, Title);
+
+                        if (save != null)
+                        {
+                            savesSection.Status = "Uploaded";
+                            _logger.LogInformation("Uploaded save {SaveId} for game {GameId} ({Title})", save.Id, GameId, Title);
+                        }
+                        else
+                        {
+                            savesSection.Status = "No save files found";
+                            _logger.LogInformation("No save uploaded for game {GameId} ({Title}), as there were no save files", GameId, Title);
+                        }
                     }
                     catch (Exception ex)
                     {
