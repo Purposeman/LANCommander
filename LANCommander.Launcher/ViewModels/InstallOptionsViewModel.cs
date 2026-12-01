@@ -69,14 +69,37 @@ public partial class InstallOptionsViewModel : ViewModelBase
 
             try
             {
-                var root = Path.GetPathRoot(SelectedInstallDirectory);
-                return string.IsNullOrEmpty(root) ? null : new DriveInfo(root) is { IsReady: true } drive ? (drive.Name, drive.AvailableFreeSpace) : null;
+                return FindDrive(SelectedInstallDirectory) is { IsReady: true } drive ? (drive.Name, drive.AvailableFreeSpace) : null;
             }
             catch
             {
                 return null;
             }
         }
+    }
+
+    /// <summary>
+    /// The drive a directory is on. On Linux and macOS every path's root is "/", which is often a
+    /// different (or read-only) filesystem than the disk the games go on, so the deepest mount point
+    /// that contains the directory is used instead.
+    /// </summary>
+    internal static DriveInfo? FindDrive(string? directory)
+    {
+        if (string.IsNullOrWhiteSpace(directory))
+            return null;
+
+        if (OperatingSystem.IsWindows())
+        {
+            var root = Path.GetPathRoot(directory);
+            return string.IsNullOrEmpty(root) ? null : new DriveInfo(root);
+        }
+
+        var fullPath = Path.GetFullPath(directory).TrimEnd('/') + "/";
+
+        return DriveInfo.GetDrives()
+            .Where(d => fullPath.StartsWith(d.RootDirectory.FullName.TrimEnd('/') + "/", StringComparison.Ordinal))
+            .OrderByDescending(d => d.RootDirectory.FullName.Length)
+            .FirstOrDefault();
     }
 
     public bool HasFreeSpaceInfo => SelectedDrive != null;
