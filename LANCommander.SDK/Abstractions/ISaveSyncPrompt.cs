@@ -23,9 +23,12 @@ public interface ISaveSyncPrompt
 /// <param name="LatestSave">The server's latest save.</param>
 /// <param name="LatestSaveCreatedOn">When the server's latest save was created, in UTC.</param>
 /// <param name="LocalSaveCreatedOn">When the save this device last synced was created, in UTC, or null if it's unknown.</param>
+/// <param name="LocalFilesModifiedOn">When the save files on this device were last changed, in UTC. Later than
+/// <paramref name="LocalSaveCreatedOn"/> if the game was played since, e.g. offline.</param>
 public sealed record SaveSyncRequest(
     Guid GameId,
     string GameTitle,
     GameSave LatestSave,
     DateTime LatestSaveCreatedOn,
-    DateTime? LocalSaveCreatedOn);
+    DateTime? LocalSaveCreatedOn,
+    DateTime? LocalFilesModifiedOn);

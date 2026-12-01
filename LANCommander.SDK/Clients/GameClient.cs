@@ -3048,7 +3048,7 @@ namespace LANCommander.SDK.Services
         /// synced. Without anyone to ask, the latest save is used, as the local one stays on the server
         /// once it is uploaded.
         /// </summary>
-        private async Task<bool> ShouldDownloadSaveAsync(Models.Manifest.Game manifest, GameSave latestSave, DateTime latestSaveDate, SaveState saveState)
+        private async Task<bool> ShouldDownloadSaveAsync(Models.Manifest.Game manifest, GameSave latestSave, DateTime latestSaveDate, SaveState saveState, DateTime? newestLocalFile)
         {
             var prompt = saveSyncPrompts?.FirstOrDefault();
 
@@ -3057,7 +3057,7 @@ namespace LANCommander.SDK.Services
 
             try
             {
-                return await prompt.ShouldDownloadAsync(new SaveSyncRequest(manifest.Id, manifest.Title, latestSave, latestSaveDate, saveState?.CreatedOn));
+                return await prompt.ShouldDownloadAsync(new SaveSyncRequest(manifest.Id, manifest.Title, latestSave, latestSaveDate, saveState?.CreatedOn, newestLocalFile));
             }
             catch (Exception ex)
             {
@@ -3214,7 +3214,7 @@ namespace LANCommander.SDK.Services
                                     {
                                         logger?.LogDebug("Save {SaveId} for game {GameId} is up to date on this device (save date: {SaveDate:o})", latestSave.Id, manifest.Id, latestSaveDate);
                                     }
-                                    else if (await ShouldDownloadSaveAsync(manifest, latestSave, latestSaveDate, saveState))
+                                    else if (await ShouldDownloadSaveAsync(manifest, latestSave, latestSaveDate, saveState, newestLocalFile))
                                     {
                                         logger?.LogInformation("Downloading save {SaveId} for game {GameId} (save date: {SaveDate:o}, last synced save on this device: {LocalSaveId})",
                                             latestSave.Id, manifest.Id, latestSaveDate, saveState?.SaveId);
