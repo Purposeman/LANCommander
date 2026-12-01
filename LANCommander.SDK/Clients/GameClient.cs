@@ -3133,6 +3133,10 @@ namespace LANCommander.SDK.Services
                 #region Run Scripts
                 var manifests = await ReadManifestsAsync(installDirectory, gameId);
 
+                // Games whose local save was settled against the server's latest save at launch. Others
+                // may be running on a fresh save, which mustn't replace the server's latest on exit.
+                var savesSyncedOnLaunch = new HashSet<Guid>();
+
                 foreach (var manifest in manifests)
                 {
                     if (!isToolAction)
@@ -3179,7 +3183,7 @@ namespace LANCommander.SDK.Services
                     #region Download Latest Saves
                     if (connectionClient.IsConnected())
                     {
-                        await RetryHelper.RetryOnExceptionAsync(10, TimeSpan.FromSeconds(1), false, async () =>
+                        var saveSynced = await RetryHelper.RetryOnExceptionAsync(10, TimeSpan.FromSeconds(1), false, async () =>
                         {
                             logger?.LogTrace("Checking for latest save for game {GameId}", manifest.Id);
 
@@ -3202,7 +3206,9 @@ namespace LANCommander.SDK.Services
                                     if (newestLocalFile == null)
                                     {
                                         logger?.LogInformation("Downloading save {SaveId} for game {GameId} (no local save files, save date: {SaveDate:o})", latestSave.Id, manifest.Id, latestSaveDate);
-                                        await saveClient.DownloadSaveAsync(installDirectory, manifest.Id, latestSave);
+
+                                        if (!await saveClient.DownloadSaveAsync(installDirectory, manifest.Id, latestSave))
+                                            return false;
                                     }
                                     else if (saveState?.SaveId == latestSave.Id)
                                     {
@@ -3212,7 +3218,9 @@ namespace LANCommander.SDK.Services
                                     {
                                         logger?.LogInformation("Downloading save {SaveId} for game {GameId} (save date: {SaveDate:o}, last synced save on this device: {LocalSaveId})",
                                             latestSave.Id, manifest.Id, latestSaveDate, saveState?.SaveId);
-                                        await saveClient.DownloadSaveAsync(installDirectory, manifest.Id, latestSave);
+
+                                        if (!await saveClient.DownloadSaveAsync(installDirectory, manifest.Id, latestSave))
+                                            return false;
                                     }
                                     else
                                     {
@@ -3234,6 +3242,11 @@ namespace LANCommander.SDK.Services
 
                             return true;
                         });
+
+                        if (saveSynced)
+                            savesSyncedOnLaunch.Add(manifest.Id);
+                        else
+                            logger?.LogWarning("Could not sync the save for game {GameId} with the server", manifest.Id);
                     }
                     else
                     {
@@ -3324,7 +3337,7 @@ namespace LANCommander.SDK.Services
                     
                     cancellationTokenSource.Dispose();
 
-                    await UploadSavesAsync(manifests, installDirectory);
+                    await UploadSavesAsync(manifests, installDirectory, savesSyncedOnLaunch);
                 }
                 catch (Exception ex)
                 {
@@ -3364,7 +3377,8 @@ namespace LANCommander.SDK.Services
             }
         }
 
-        private async Task UploadSavesAsync(ICollection<SDK.Models.Manifest.Game> manifests, string installDirectory)
+        /// <param name="savesSyncedOnLaunch">Games whose save was synced with the server when the game started</param>
+        private async Task UploadSavesAsync(ICollection<SDK.Models.Manifest.Game> manifests, string installDirectory, ISet<Guid> savesSyncedOnLaunch)
         {
             await EnsureConnectedAsync();
 
@@ -3374,6 +3388,9 @@ namespace LANCommander.SDK.Services
                 {
                     await RetryHelper.RetryOnExceptionAsync(10, TimeSpan.FromSeconds(1), false, async () =>
                     {
+                        if (!savesSyncedOnLaunch.Contains(manifest.Id) && !await CanUploadUnsyncedSaveAsync(installDirectory, manifest.Id))
+                            return true;
+
                         logger?.LogDebug("Uploading save for game {GameId}", manifest.Id);
 
                         GameSave save;
@@ -3401,6 +3418,38 @@ namespace LANCommander.SDK.Services
             {
                 logger?.LogDebug("Skipping save upload, not connected to server");
             }
+        }
+
+        /// <summary>
+        /// A save that wasn't synced when the game started (offline, or the download failed) may be a
+        /// fresh one, so it's only uploaded if the server has nothing newer than what this device last
+        /// synced. Otherwise it stays on this device, and the next launch asks which save to use.
+        /// </summary>
+        private async Task<bool> CanUploadUnsyncedSaveAsync(string installDirectory, Guid gameId)
+        {
+            GameSave latestSave;
+
+            try
+            {
+                latestSave = await saveClient.GetLatestAsync(gameId);
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+            {
+                latestSave = null;
+            }
+
+            if (latestSave == null)
+                return true;
+
+            var saveState = saveClient.GetSaveState(installDirectory, gameId);
+
+            if (saveState?.SaveId == latestSave.Id)
+                return true;
+
+            logger?.LogWarning("Not uploading the save for game {GameId}: it wasn't synced with the server when the game started, and the server's latest save {SaveId} isn't the one this device last synced ({LocalSaveId}). The save is kept on this device.",
+                gameId, latestSave.Id, saveState?.SaveId);
+
+            return false;
         }
 
         // Heartbeat interval while a game is running. Must stay well below the server's
