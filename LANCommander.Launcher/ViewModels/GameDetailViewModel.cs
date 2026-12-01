@@ -407,9 +407,7 @@ public partial class GameDetailViewModel : ViewModelBase
 
         // Determine carousel media entries and populate skeletons immediately.
         // Use the game's media list if available, otherwise fall back to cache.
-        var carouselMediaEntries = game.Media?
-            .Where(m => m.Type == MediaType.Screenshot || m.Type == MediaType.Video)
-            .ToList();
+        var carouselMediaEntries = game.Media == null ? null : GetCarouselMedia(game.Media);
 
         if (carouselMediaEntries == null || carouselMediaEntries.Count == 0)
         {
@@ -466,6 +464,16 @@ public partial class GameDetailViewModel : ViewModelBase
     }
 
     /// <summary>
+    /// Screenshots and videos in the order set on the server, where they're sorted together
+    /// </summary>
+    internal static List<SDK.Models.Media> GetCarouselMedia(IEnumerable<SDK.Models.Media> media) =>
+        media
+            .Where(m => m.Type == MediaType.Screenshot || m.Type == MediaType.Video)
+            .OrderBy(m => m.SortOrder)
+            .ThenBy(m => m.CreatedOn)
+            .ToList();
+
+    /// <summary>
     /// Loads screenshots and videos into the media carousel in the background.
     /// Videos are set up immediately so they begin streaming right away; screenshots
     /// are downloaded/decoded concurrently and pop in as each one finishes, so no item
@@ -476,8 +484,7 @@ public partial class GameDetailViewModel : ViewModelBase
         if (game.Media == null)
             return;
 
-        var carouselMedia = game.Media.Where(m =>
-            m.Type == MediaType.Screenshot || m.Type == MediaType.Video).ToList();
+        var carouselMedia = GetCarouselMedia(game.Media);
 
         if (!carouselMedia.Any())
             return;
