@@ -84,7 +84,8 @@ namespace LANCommander.SDK.Services
         ProfileClient profileClient,
         ToolClient toolClient,
         IPluginEventBus pluginEventBus,
-        IEnumerable<ILobbyProvider> lobbyProviders)
+        IEnumerable<ILobbyProvider> lobbyProviders,
+        IEnumerable<ISaveSyncPrompt> saveSyncPrompts = null)
     {
         public delegate void OnArchiveEntryExtractionProgressHandler(object sender, ArchiveEntryExtractionProgressArgs e);
         public event OnArchiveEntryExtractionProgressHandler OnArchiveEntryExtractionProgress;
@@ -3042,6 +3043,30 @@ namespace LANCommander.SDK.Services
             }
         }
 
+        /// <summary>
+        /// Asks the player whether to use the server's latest save, which isn't the one this device last
+        /// synced. Without anyone to ask, the latest save is used, as the local one stays on the server
+        /// once it is uploaded.
+        /// </summary>
+        private async Task<bool> ShouldDownloadSaveAsync(Models.Manifest.Game manifest, GameSave latestSave, DateTime latestSaveDate, SaveState saveState)
+        {
+            var prompt = saveSyncPrompts?.FirstOrDefault();
+
+            if (prompt == null)
+                return true;
+
+            try
+            {
+                return await prompt.ShouldDownloadAsync(new SaveSyncRequest(manifest.Id, manifest.Title, latestSave, latestSaveDate, saveState?.CreatedOn));
+            }
+            catch (Exception ex)
+            {
+                logger?.LogError(ex, "Could not ask whether to download save {SaveId} for game {GameId}, downloading it", latestSave.Id, manifest.Id);
+
+                return true;
+            }
+        }
+
         public async Task RunAsync(string installDirectory, Guid gameId, Models.Manifest.Action action, DateTime? lastRun, string args = "")
         {
             var isToolAction = TryGetActionOwnerTool(action, out var toolId);
@@ -3183,16 +3208,16 @@ namespace LANCommander.SDK.Services
                                     {
                                         logger?.LogDebug("Save {SaveId} for game {GameId} is up to date on this device (save date: {SaveDate:o})", latestSave.Id, manifest.Id, latestSaveDate);
                                     }
-                                    else if (newestLocalFile > latestSaveDate)
+                                    else if (await ShouldDownloadSaveAsync(manifest, latestSave, latestSaveDate, saveState))
                                     {
-                                        logger?.LogWarning("Keeping local save for game {GameId}: local files ({LocalDate:o}) are newer than the server's latest save {SaveId} ({SaveDate:o}), last synced save on this device: {LocalSaveId}",
-                                            manifest.Id, newestLocalFile, latestSave.Id, latestSaveDate, saveState?.SaveId);
+                                        logger?.LogInformation("Downloading save {SaveId} for game {GameId} (save date: {SaveDate:o}, last synced save on this device: {LocalSaveId})",
+                                            latestSave.Id, manifest.Id, latestSaveDate, saveState?.SaveId);
+                                        await saveClient.DownloadSaveAsync(installDirectory, manifest.Id, latestSave);
                                     }
                                     else
                                     {
-                                        logger?.LogInformation("Downloading save {SaveId} for game {GameId} (save date: {SaveDate:o}, last synced save on this device: {LocalSaveId}, local files: {LocalDate:o})",
-                                            latestSave.Id, manifest.Id, latestSaveDate, saveState?.SaveId, newestLocalFile);
-                                        await saveClient.DownloadSaveAsync(installDirectory, manifest.Id, latestSave);
+                                        logger?.LogInformation("Keeping local save for game {GameId} instead of the server's latest save {SaveId} ({SaveDate:o}), last synced save on this device: {LocalSaveId}",
+                                            manifest.Id, latestSave.Id, latestSaveDate, saveState?.SaveId);
                                     }
                                 }
                             }
