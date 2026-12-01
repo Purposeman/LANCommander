@@ -62,6 +62,7 @@
     <_LcVlcPlugin Include="packetizer/libpacketizer_h264_plugin" />
     <_LcVlcPlugin Include="packetizer/libpacketizer_mpeg4audio_plugin" />
     <_LcVlcPlugin Include="packetizer/libpacketizer_copy_plugin" />
+    <_LcVlcPlugin Include="packetizer/libpacketizer_av1_plugin" />
 
     <!-- Decoding. avcodec (FFmpeg, LGPL) is the portable baseline; d3d11va/dxva2 are
          hardware acceleration modules that plug into it, and mft is a Windows-native
@@ -72,6 +73,10 @@
     <_LcVlcPlugin Include="codec/libdxva2_plugin" />
     <_LcVlcPlugin Include="codec/libmft_plugin" />
     <_LcVlcPlugin Include="codec/libaraw_plugin" />
+
+    <!-- AV1, which is what yt-dlp usually picks as YouTube's best MP4 video. Without it
+         those trailers play their audio with no picture. dav1d is BSD-licensed. -->
+    <_LcVlcPlugin Include="codec/libdav1d_plugin" />
 
     <!-- Colour conversion into the RGBA buffer handed to Avalonia. swscale is the
          general fallback; the i420_rgb variants are the fast paths where present. -->
