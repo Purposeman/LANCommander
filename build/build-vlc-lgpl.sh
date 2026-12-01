@@ -27,6 +27,7 @@
 #
 #   e.g. build-vlc-lgpl.sh x86_64-w64-mingw32 out/win-x64
 #        build-vlc-lgpl.sh aarch64-w64-mingw32 out/win-arm64
+#        build-vlc-lgpl.sh x86_64-linux-gnu out/linux-x64
 #
 # Environment:
 #   VLC_VERSION   VLC tag to build (default: pinned below - keep in step with the
@@ -108,8 +109,23 @@ echo "--- Building libvlc ---"
 mkdir -p "build-$HOST"
 pushd "build-$HOST" > /dev/null
 
+# Installed into a staging prefix so plugins land in their <subdir>/ layout, which the
+# allowlist copy below expects. In the build tree they sit flat in modules/.libs.
+STAGE="$WORKDIR/stage-$HOST"
+
+EXTRA_CONF=()
+if [[ "$HOST" == *linux* ]]; then
+  # libvlccore links libidn (IDN host names) when the build host has it. Fedora-based
+  # systems like Bazzite only ship libidn2, so a libvlccore linked against libidn.so.12
+  # fails to load there. Trailer URLs are never internationalized domain names.
+  IDN_FLAG="$(../configure --help | grep -o -E -- '--disable-(lib)?idn' | head -1 || true)"
+  if [[ -n "$IDN_FLAG" ]]; then EXTRA_CONF+=("$IDN_FLAG"); else echo "note: configure has no idn switch"; fi
+fi
+
 ../configure \
   --host="$HOST" \
+  --prefix="$STAGE" \
+  "${EXTRA_CONF[@]}" \
   --disable-lua \
   --disable-vlc \
   --disable-qt \
@@ -132,6 +148,7 @@ pushd "build-$HOST" > /dev/null
   --enable-ogg
 
 make -j"$(nproc)"
+make install
 popd > /dev/null
 
 # ---------------------------------------------------------------------------
@@ -141,16 +158,30 @@ popd > /dev/null
 echo "--- Collecting runtime into $OUTDIR ---"
 mkdir -p "$OUTDIR/plugins"
 
-BUILT="$WORKDIR/vlc-$VLC_VERSION/build-$HOST"
-
 # Core libraries, dereferencing symlinks so the content survives archiving.
-find "$BUILT" -name "libvlc.dll" -o -name "libvlccore.dll" \
+find "$STAGE" -name "libvlc.dll" -o -name "libvlccore.dll" \
               -o -name "libvlc.so.*" -o -name "libvlccore.so.*" \
               -o -name "libvlc.*.dylib" -o -name "libvlccore.*.dylib" \
   | while read -r lib; do cp -L "$lib" "$OUTDIR/"; done
 
-bash "$SCRIPT_DIR/prune-vlc.sh" copy "$BUILT/modules/.libs" "$OUTDIR/plugins" \
-  || bash "$SCRIPT_DIR/prune-vlc.sh" copy "$BUILT/modules" "$OUTDIR/plugins"
+bash "$SCRIPT_DIR/prune-vlc.sh" copy "$STAGE/lib/vlc/plugins" "$OUTDIR/plugins"
+
+if [[ -z "$(find "$OUTDIR/plugins" -type f)" ]]; then
+  echo "error: no plugins were collected from $STAGE/lib/vlc/plugins" >&2
+  exit 1
+fi
+
+if [[ "$HOST" == *linux* ]]; then
+  # What the runtime needs from the system it runs on. Everything here has to exist on
+  # SteamOS and Fedora-based distributions such as Bazzite, and the newest GLIBC symbol
+  # version must not be newer than theirs.
+  echo "--- System libraries needed ---"
+  find "$OUTDIR" -name "*.so*" -type f -exec readelf -d {} + 2>/dev/null \
+    | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | sort | uniq -c | sort -rn
+  echo "--- Newest GLIBC symbol version ---"
+  find "$OUTDIR" -name "*.so*" -type f -exec objdump -T {} + 2>/dev/null \
+    | grep -o 'GLIBC_[0-9.]*' | sort -V -u | tail -1
+fi
 
 echo "--- Verifying license ---"
 bash "$SCRIPT_DIR/prune-vlc.sh" verify "$OUTDIR"

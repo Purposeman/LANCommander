@@ -42,8 +42,10 @@ jobs:
           - name: win-arm64
             image: registry.videolan.org/vlc-debian-win-arm64:latest
             host: aarch64-w64-mingw32
+          # Ubuntu 22.04 (glibc 2.35), so the runtime also loads on distributions with an older
+          # glibc than Debian unstable's, such as SteamOS.
           - name: linux-x64
-            image: registry.videolan.org/vlc-debian-unstable:latest
+            image: registry.videolan.org/vlc-ubuntu-jammy:20261105035139
             host: x86_64-linux-gnu
 
     steps:
