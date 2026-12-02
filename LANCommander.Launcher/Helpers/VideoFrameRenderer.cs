@@ -161,6 +161,10 @@ internal sealed class VideoFrameRenderer : IFrameAnimation
         if (e.Level < LibVLCSharp.Shared.LogLevel.Warning)
             return;
 
+        // Each player looks up settings of modules that aren't shipped (filters, subtitles)
+        if (e.Message.StartsWith("option ") && e.Message.EndsWith(" does not exist"))
+            return;
+
         var logger = Logger;
 
         if (e.Level == LibVLCSharp.Shared.LogLevel.Error)
