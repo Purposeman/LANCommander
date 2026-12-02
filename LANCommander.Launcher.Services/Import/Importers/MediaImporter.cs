@@ -1,4 +1,5 @@
 using LANCommander.SDK.Models.Manifest;
+using LANCommander.SDK.Services;
 using Microsoft.Extensions.Logging;
 
 namespace LANCommander.Launcher.Services.Import.Importers;
@@ -7,7 +8,8 @@ public class MediaImporter(
     ILogger<MediaImporter> logger,
     MediaService mediaService,
     GameService gameService,
-    GameImporter gameImporter) : BaseImporter<Media>
+    GameImporter gameImporter,
+    MediaClient mediaClient) : BaseImporter<Media>
 {
     public override string GetKey(Media record)
         => $"{nameof(Media)}/{record.Id}";
@@ -60,6 +62,7 @@ public class MediaImporter(
                 SourceUrl = importItemInfo.Record.SourceUrl,
                 MimeType = importItemInfo.Record.MimeType,
                 Crc32 = importItemInfo.Record.Crc32 ?? string.Empty,
+                SortOrder = await GetSortOrderAsync(importItemInfo.Record.Id, 0),
                 ImportedOn = DateTime.UtcNow,
             };
 
@@ -108,6 +111,7 @@ public class MediaImporter(
         existing.SourceUrl = importItemInfo.Record.SourceUrl;
         existing.MimeType = importItemInfo.Record.MimeType;
         existing.Crc32 = importItemInfo.Record.Crc32 ?? string.Empty;
+        existing.SortOrder = await GetSortOrderAsync(importItemInfo.Record.Id, existing.SortOrder);
         existing.ImportedOn = DateTime.UtcNow;
 
         await mediaService.UpdateAsync(existing);
@@ -127,5 +131,25 @@ public class MediaImporter(
             return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// The order the media is shown in on the server. Game manifests don't carry it, so it's read
+    /// from the media itself; on failure the media keeps <paramref name="fallback"/>.
+    /// </summary>
+    private async Task<int> GetSortOrderAsync(Guid mediaId, int fallback)
+    {
+        try
+        {
+            var media = await mediaClient.GetAsync(mediaId);
+
+            return media?.SortOrder ?? fallback;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not read the sort order of media {MediaId}", mediaId);
+
+            return fallback;
+        }
     }
 }
