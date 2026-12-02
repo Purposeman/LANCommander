@@ -189,6 +189,9 @@ jobs:
     - name: Bundle libvlc (Linux)
       if: inputs.build_platform == 'Linux'
       shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VLC_RUNTIME_VERSION: '3.0.21'
       run: |
         set -euo pipefail
 
@@ -220,6 +223,18 @@ jobs:
             sudo apt-get update -qq || echo "::warning::Apt metadata refresh failed; retrying anyway."
           done
         }
+
+        if [ "${{ inputs.build_arch }}" = "x64" ]; then
+          # Our own LGPL build from LANCommander.VLC.yml, published as a release of this
+          # repository. Ubuntu's packages link libidn.so.12, which Fedora-based systems
+          # such as Bazzite lack, so videos never played there.
+          gh release download "libvlc-lgpl-$VLC_RUNTIME_VERSION" --repo "${{ github.repository }}" \
+            --pattern "libvlc-lgpl-linux-x64.tar.gz" --dir vlc-runtime
+          tar -xzf vlc-runtime/libvlc-lgpl-linux-x64.tar.gz -C "$VLC_DIR"
+          find "$VLC_DIR" -name "*.la" -delete
+          echo "Bundled $(find "$VLC_DIR/plugins" -name "*.so" | wc -l) plugin(s) from libvlc-lgpl-$VLC_RUNTIME_VERSION"
+          exit 0
+        fi
 
         if [ "${{ inputs.build_arch }}" = "arm64" ]; then
           # Enable arm64 multiarch and add Ubuntu Ports repository so apt can
