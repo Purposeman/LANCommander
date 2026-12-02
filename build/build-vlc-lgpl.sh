@@ -180,6 +180,10 @@ find "$STAGE" -name "libvlc.dll" -o -name "libvlccore.dll" \
               -o -name "libvlc.*.dylib" -o -name "libvlccore.*.dylib" \
   | while read -r lib; do cp -L "$lib" "$OUTDIR/"; done
 
+# The PulseAudio output plugin links VLC's own helper library, installed next to the
+# plugins rather than with libvlc. The launcher loads it from the runtime root.
+find "$STAGE" -name "libvlc_pulse.so.0" | while read -r lib; do cp -L "$lib" "$OUTDIR/"; done
+
 bash "$SCRIPT_DIR/prune-vlc.sh" copy "$STAGE/lib/vlc/plugins" "$OUTDIR/plugins"
 
 if [[ -z "$(find "$OUTDIR/plugins" -type f)" ]]; then
