@@ -32,6 +32,9 @@ jobs:
     # Building these toolchains from scratch on a bare runner is not practical.
     container:
       image: ${{ matrix.image }}
+      # VideoLAN's images run as an unprivileged user, which can't write the
+      # runner's mounted work and temp directories (actions/checkout fails).
+      options: --user root
     strategy:
       fail-fast: false
       matrix:
