@@ -95,7 +95,14 @@ cat >> ../src/ffmpeg/rules.mak <<EOF
 FFMPEGCONF += $(echo $FFMPEG_MINIMAL_CONF | tr '\n' ' ')
 EOF
 
-../bootstrap --host="$HOST" --disable-gpl --disable-gnuv3
+CONTRIB_CONF=()
+if [[ "$HOST" == *linux* ]]; then
+  # gnutls pulls in nettle and gmp, and gmp needs (L)GPLv3, which --disable-gnuv3
+  # rejects. On Linux the gnutls plugin links the system's libgnutls instead, which
+  # every desktop distro and SteamOS ship.
+  CONTRIB_CONF+=(--disable-gnutls --disable-nettle --disable-gmp)
+fi
+../bootstrap --host="$HOST" --disable-gpl --disable-gnuv3 "${CONTRIB_CONF[@]}"
 make -j"$(nproc)"
 popd > /dev/null
 
