@@ -192,6 +192,9 @@ if [[ -z "$(find "$OUTDIR/plugins" -type f)" ]]; then
 fi
 
 if [[ "$HOST" == *linux* ]]; then
+  # Debug information makes up most of the size; the runtime is never debugged in place.
+  find "$OUTDIR" -name "*.so*" -type f -exec strip --strip-unneeded {} +
+
   # What the runtime needs from the system it runs on. Everything here has to exist on
   # SteamOS and Fedora-based distributions such as Bazzite, and the newest GLIBC symbol
   # version must not be newer than theirs.
