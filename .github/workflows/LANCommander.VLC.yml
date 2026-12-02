@@ -68,16 +68,21 @@ jobs:
       - name: Verify LGPL
         run: bash build/prune-vlc.sh verify "out/${{ matrix.name }}"
 
+      # The LGPL requires the source to be offered alongside the binaries: VLC's own
+      # tarball and the tarballs of every contrib built into it. The build steps are
+      # build/build-vlc-lgpl.sh in this repository.
       - name: Package
         run: |
           mkdir -p dist
           tar -czf "dist/libvlc-lgpl-${{ matrix.name }}.tar.gz" -C "out/${{ matrix.name }}" .
+          tar -cf "dist/libvlc-lgpl-${{ matrix.name }}-source.tar" -C .vlc-build vlc.tar.xz \
+            -C "vlc-${{ inputs.vlc_version }}/contrib" tarballs
           ls -la dist
 
       - uses: actions/upload-artifact@v4
         with:
           name: libvlc-lgpl-${{ matrix.name }}
-          path: dist/*.tar.gz
+          path: dist/*.tar*
           if-no-files-found: error
 
   publish:
@@ -99,5 +104,5 @@ jobs:
           gh release create "libvlc-lgpl-${{ inputs.vlc_version }}" \
             --repo "${{ github.repository }}" \
             --title "LGPL libvlc runtime ${{ inputs.vlc_version }}" \
-            --notes "libvlc ${{ inputs.vlc_version }} built with LGPL contribs (no --enable-gpl, no libpostproc) and pruned to build/VlcPlugins.props. Consumed by LANCommander.Launcher.yml." \
-            dist/*.tar.gz
+            --notes "libvlc ${{ inputs.vlc_version }} built with LGPL contribs (no --enable-gpl, no libpostproc) and pruned to build/VlcPlugins.props. Consumed by LANCommander.Launcher.yml. VLC and FFmpeg are licensed under the LGPL 2.1 or later; the license texts of VLC and every library built into it are in licenses/ in the runtime archive. The -source archive holds the source of VLC and of those libraries, and build/build-vlc-lgpl.sh in this repository builds them." \
+            dist/*.tar*
