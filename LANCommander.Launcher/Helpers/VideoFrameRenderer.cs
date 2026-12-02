@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
@@ -136,7 +137,7 @@ internal sealed class VideoFrameRenderer : IFrameAnimation
         if (e.Level < LibVLCSharp.Shared.LogLevel.Warning)
             return;
 
-        var logger = App.Services?.GetService<ILogger<VideoFrameRenderer>>();
+        var logger = Logger;
 
         if (e.Level == LibVLCSharp.Shared.LogLevel.Error)
             logger?.LogError("libvlc {Module}: {Message}", e.Module, e.Message);
@@ -160,6 +161,9 @@ internal sealed class VideoFrameRenderer : IFrameAnimation
     private uint _width;
     private uint _height;
     private volatile bool _disposed;
+    private int _framesShown;
+
+    private static ILogger? Logger => App.Services?.GetService<ILogger<VideoFrameRenderer>>();
 
     public WriteableBitmap? Bitmap => _bitmap;
     public MediaPlayer? Player => _player;
@@ -193,6 +197,13 @@ internal sealed class VideoFrameRenderer : IFrameAnimation
         _player = new MediaPlayer(SharedLibVLC);
         _player.SetVideoCallbacks(OnLock, null, OnDisplay);
         _player.SetVideoFormatCallbacks(OnVideoFormat, OnVideoCleanup);
+
+        // State changes, so a video that never starts shows where it stopped
+        _player.Playing += (_, _) => Logger?.LogDebug("Video playing");
+        _player.Paused += (_, _) => Logger?.LogDebug("Video paused");
+        _player.Stopped += (_, _) => Logger?.LogDebug("Video stopped after {Frames} frames", _framesShown);
+        _player.EndReached += (_, _) => Logger?.LogDebug("Video ended after {Frames} frames", _framesShown);
+        _player.EncounteredError += (_, _) => Logger?.LogError("Video playback failed after {Frames} frames", _framesShown);
     }
 
     public void Play(string pathOrUrl, bool muted, bool loop, long startTimeMs = 0)
@@ -217,6 +228,8 @@ internal sealed class VideoFrameRenderer : IFrameAnimation
             media.AddOption($":start-time={seconds.ToString("F3", CultureInfo.InvariantCulture)}");
         }
 
+        Logger?.LogDebug("Playing video {Path} (muted: {Muted}, loop: {Loop}, start: {StartMs} ms)", pathOrUrl, muted, loop, startTimeMs);
+
         _player.Play(media);
     }
 
@@ -235,6 +248,8 @@ internal sealed class VideoFrameRenderer : IFrameAnimation
 
         _width = width;
         _height = height;
+
+        Logger?.LogDebug("Video format {Width}x{Height}", width, height);
 
         // Request BGRA pixel format.
         Marshal.WriteByte(chroma, 0, (byte)'B');
@@ -314,6 +329,9 @@ internal sealed class VideoFrameRenderer : IFrameAnimation
         {
             // Bitmap may have been disposed during shutdown.
         }
+
+        if (Interlocked.Increment(ref _framesShown) is 1 or 100)
+            Logger?.LogDebug("Video frame {Frame} shown", _framesShown);
 
         Dispatcher.UIThread.Post(() =>
         {
