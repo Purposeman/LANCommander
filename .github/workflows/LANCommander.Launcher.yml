@@ -1,7 +1,47 @@
 name: LANCommander Launcher Build
 
 on:
+  # The same inputs as workflow_call, so a single platform can be built by hand.
   workflow_dispatch:
+    inputs:
+      version_semver:
+        description: "Semantic Version"
+        required: true
+        type: string
+      version_tag:
+        description: 'Version Tag'
+        required: true
+        type: string
+      build_dotnet_version:
+        description: 'Build .NET Version'
+        required: true
+        type: string
+        default: '10.0.x'
+      build_runtime:
+        description: 'Build Runtime'
+        required: false
+        type: string
+        default: 'win-x64'
+      build_arch:
+        description: 'Build Architecture'
+        required: false
+        type: string
+        default: 'x64'
+      build_platform:
+        description: 'Build Platform'
+        required: false
+        type: string
+        default: 'Windows'
+      build_configuration:
+        description: 'Build Configuration (Debug/Release)'
+        required: false
+        type: string
+        default: 'Release'
+      retention_days:
+        description: 'Artifact retention'
+        required: false
+        type: number
+        default: 7
   workflow_call:
     inputs:
       version_semver:
