@@ -54,6 +54,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # VLC 3 links libidn whenever its pkg-config file exists and has no switch to
+      # turn that off. Fedora-based systems like Bazzite lack libidn.so.12, so a
+      # libvlccore linked against it fails to load there.
+      - name: Remove libidn development files
+        if: contains(matrix.host, 'linux')
+        run: apt-get remove -y libidn11-dev libidn-dev || apt-get remove -y libidn11-dev || true
+
       - name: Build LGPL libvlc
         env:
           VLC_VERSION: ${{ inputs.vlc_version }}

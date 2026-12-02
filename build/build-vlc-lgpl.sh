@@ -124,19 +124,19 @@ pushd "build-$HOST" > /dev/null
 # allowlist copy below expects. In the build tree they sit flat in modules/.libs.
 STAGE="$WORKDIR/stage-$HOST"
 
-EXTRA_CONF=()
 if [[ "$HOST" == *linux* ]]; then
-  # libvlccore links libidn (IDN host names) when the build host has it. Fedora-based
-  # systems like Bazzite only ship libidn2, so a libvlccore linked against libidn.so.12
-  # fails to load there. Trailer URLs are never internationalized domain names.
-  IDN_FLAG="$(../configure --help | grep -o -E -- '--disable-(lib)?idn' | head -1 || true)"
-  if [[ -n "$IDN_FLAG" ]]; then EXTRA_CONF+=("$IDN_FLAG"); else echo "note: configure has no idn switch"; fi
+  # libvlccore links libidn (IDN host names) whenever its pkg-config file exists, and
+  # VLC 3 has no switch for it. Fedora-based systems like Bazzite only ship libidn2,
+  # so a libvlccore linked against libidn.so.12 fails to load there.
+  if pkg-config --exists libidn; then
+    echo "error: libidn development files are installed; remove them before building" >&2
+    exit 1
+  fi
 fi
 
 ../configure \
   --host="$HOST" \
   --prefix="$STAGE" \
-  "${EXTRA_CONF[@]}" \
   --disable-lua \
   --disable-vlc \
   --disable-qt \
