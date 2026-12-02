@@ -38,13 +38,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Windows isn't built here: the launcher gets it from the VideoLAN.LibVLC.Windows
+        # package, and VideoLAN's Windows build images no longer pull.
         include:
-          - name: win-x64
-            image: registry.videolan.org/vlc-debian-win64:latest
-            host: x86_64-w64-mingw32
-          - name: win-arm64
-            image: registry.videolan.org/vlc-debian-win-arm64:latest
-            host: aarch64-w64-mingw32
           # Ubuntu 22.04 (glibc 2.35), so the runtime also loads on distributions with an older
           # glibc than Debian unstable's, such as SteamOS.
           - name: linux-x64
