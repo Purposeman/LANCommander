@@ -103,6 +103,12 @@ internal sealed class VideoFrameRenderer : IFrameAnimation
         if (File.Exists(libVlcCore))
             NativeLibrary.Load(libVlcCore);
 
+        // The PulseAudio output plugin links this helper; without it VLC falls back to ALSA
+        var libVlcPulse = Path.Combine(bundledPath, "libvlc_pulse.so.0");
+
+        if (File.Exists(libVlcPulse))
+            NativeLibrary.Load(libVlcPulse);
+
         var libVlc = NativeLibrary.Load(Path.Combine(bundledPath, "libvlc.so.5"));
 
         // An assembly takes one resolver, and a failed initialisation can bring us back here
