@@ -82,8 +82,10 @@ cd "vlc-$VLC_VERSION"
 # which keeps the obligations identical to libvlc's own.
 # ---------------------------------------------------------------------------
 echo "--- Building contribs (LGPL) ---"
-mkdir -p "contrib/$HOST"
-pushd "contrib/$HOST" > /dev/null
+# Build in contrib/build-<host>: the contribs install into contrib/<host>, and building
+# in the install directory makes CMake contribs pick up the wrong files.
+mkdir -p "contrib/build-$HOST"
+pushd "contrib/build-$HOST" > /dev/null
 
 # Narrow FFmpeg to the codecs we actually decode. Appending to FFMPEGCONF rather than
 # replacing it preserves the cross-compilation flags the contrib system computes.
