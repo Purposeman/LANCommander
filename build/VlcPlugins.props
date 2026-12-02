@@ -87,6 +87,12 @@
     <_LcVlcPlugin Include="video_chroma/libi422_i420_plugin" />
     <_LcVlcPlugin Include="video_chroma/libyuy2_i420_plugin" />
 
+    <!-- Subpicture blending and palette conversion. Every video sets up the subpicture
+         path even with no subtitles, and without these VLC logs over a hundred "Failed
+         to create video converter" errors per video while it searches for a route. -->
+    <_LcVlcPlugin Include="video_chroma/libyuvp_plugin" />
+    <_LcVlcPlugin Include="video_filter/libblend_plugin" />
+
     <!-- vmem is what SetVideoCallbacks resolves to; without it playback silently
          produces no frames. -->
     <_LcVlcPlugin Include="video_output/libvmem_plugin" />
