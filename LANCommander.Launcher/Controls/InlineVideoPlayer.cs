@@ -9,9 +9,10 @@ using Microsoft.Extensions.Logging;
 namespace LANCommander.Launcher.Controls;
 
 /// <summary>
-/// Plays a video file muted and looping, rendering frames directly to the
-/// Avalonia render surface. The output preserves the source video's aspect
-/// ratio (uniform stretch, centred within the control bounds).
+/// Shows a still frame of a video file, rendered directly to the Avalonia render surface: the
+/// video plays muted until its first frame is drawn and then stays paused. It plays with sound
+/// only when clicked, in the lightbox. The output preserves the source video's aspect ratio
+/// (uniform stretch, centred within the control bounds).
 /// </summary>
 public class InlineVideoPlayer : Control, IDisposable, ICarouselPlaybackItem
 {
@@ -40,6 +41,7 @@ public class InlineVideoPlayer : Control, IDisposable, ICarouselPlaybackItem
     private VideoFrameRenderer? _renderer;
     private bool _isAttached;
     private bool _disposed;
+    private bool _stillShown;
 
     /// <summary>
     /// Whether the carousel currently considers this item visible. Playback only
@@ -49,9 +51,6 @@ public class InlineVideoPlayer : Control, IDisposable, ICarouselPlaybackItem
 
     /// <summary>Whether a LibVLC player (and its frame buffers) currently exists for this control.</summary>
     internal bool HasRenderer => _renderer != null;
-
-    /// <summary>Current playback position in milliseconds.</summary>
-    public long CurrentTimeMs => _renderer?.Player?.Time ?? 0;
 
     static InlineVideoPlayer()
     {
@@ -101,8 +100,8 @@ public class InlineVideoPlayer : Control, IDisposable, ICarouselPlaybackItem
 
     /// <summary>
     /// Called by the carousel to indicate whether this item is on-screen.
-    /// Visible items play (creating the renderer lazily); off-screen items pause
-    /// so they stop decoding frames and consuming CPU.
+    /// Visible items get their still frame (creating the renderer lazily); off-screen
+    /// items pause so they stop decoding frames and consuming CPU.
     /// </summary>
     public void SetCarouselActive(bool active)
     {
@@ -116,15 +115,11 @@ public class InlineVideoPlayer : Control, IDisposable, ICarouselPlaybackItem
 
         if (active)
         {
-            if (_renderer == null)
-            {
-                if (!string.IsNullOrEmpty(VideoPath))
-                    StartPlayback(VideoPath);
-            }
-            else
-            {
+            // Once the still frame is shown there is nothing more to decode
+            if (_renderer == null && !string.IsNullOrEmpty(VideoPath))
+                StartPlayback(VideoPath);
+            else if (_renderer != null && !_stillShown)
                 _renderer.Player?.SetPause(false);
-            }
         }
         else
         {
@@ -139,23 +134,6 @@ public class InlineVideoPlayer : Control, IDisposable, ICarouselPlaybackItem
         base.OnDetachedFromVisualTree(e);
     }
 
-    // ── Public transport controls ────────────────────────────────────────
-
-    /// <summary>Pauses playback without disposing the renderer.</summary>
-    public void Pause()
-    {
-        _renderer?.Player?.SetPause(true);
-    }
-
-    /// <summary>Seeks to <paramref name="timeMs"/> and resumes muted playback.</summary>
-    public void ResumeAt(long timeMs)
-    {
-        if (_renderer?.Player is not { } player) return;
-
-        player.Time = timeMs;
-        player.SetPause(false);
-    }
-
     // ── Playback lifecycle ───────────────────────────────────────────────
 
     private void StartPlayback(string path)
@@ -163,9 +141,10 @@ public class InlineVideoPlayer : Control, IDisposable, ICarouselPlaybackItem
         try
         {
             // Constrain render to carousel slot size while preserving aspect ratio.
+            _stillShown = false;
             _renderer = new VideoFrameRenderer(maxWidth: 384, maxHeight: 216);
-            _renderer.FrameReady += InvalidateVisual;
-            _renderer.Play(path, muted: true, loop: true);
+            _renderer.FrameReady += OnFrameReady;
+            _renderer.Play(path, muted: true, loop: false);
         }
         catch (Exception ex)
         {
@@ -178,10 +157,22 @@ public class InlineVideoPlayer : Control, IDisposable, ICarouselPlaybackItem
     {
         if (_renderer != null)
         {
-            _renderer.FrameReady -= InvalidateVisual;
+            _renderer.FrameReady -= OnFrameReady;
             _renderer.Dispose();
             _renderer = null;
         }
+    }
+
+    private void OnFrameReady()
+    {
+        // The first frame is the still; pause there so the video doesn't play in the tile
+        if (!_stillShown)
+        {
+            _stillShown = true;
+            _renderer?.Player?.SetPause(true);
+        }
+
+        InvalidateVisual();
     }
 
     // ── Rendering ────────────────────────────────────────────────────────

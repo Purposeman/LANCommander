@@ -315,48 +315,7 @@ public partial class GameDetailView : UserControl
             });
         }
 
-        // For video items, capture timestamp and pause the inline player
-        long videoStartTimeMs = 0;
-        InlineVideoPlayer? inlinePlayer = null;
-
-        if (tappedVm.IsVideo)
-        {
-            // Find the InlineVideoPlayer inside the tapped panel. It lives inside a
-            // ContentControl's lazily-realized template, so search descendants.
-            var player = panel.GetVisualDescendants().OfType<InlineVideoPlayer>().FirstOrDefault();
-
-            if (player != null)
-            {
-                inlinePlayer = player;
-                videoStartTimeMs = player.CurrentTimeMs;
-                player.Pause();
-            }
-        }
-
-        var overlay = LightboxOverlay.ShowOverlay(lightboxItems, tappedIndex, videoStartTimeMs, detailVm.Title);
-
-        // When the lightbox closes, resume the inline video player if one was paused
-        if (inlinePlayer != null)
-        {
-            var capturedPlayer = inlinePlayer;
-            var resumed = false;
-
-            overlay.VideoClosed += (_, args) =>
-            {
-                // Sync timestamp back if we're still on the same video
-                if (args.Index == tappedIndex)
-                    capturedPlayer.ResumeAt(args.TimeMs);
-                else
-                    capturedPlayer.ResumeAt(0);
-                resumed = true;
-            };
-
-            overlay.Closed += (_, _) =>
-            {
-                // If VideoClosed didn't fire (closed on a non-video item), resume anyway
-                if (!resumed)
-                    capturedPlayer.ResumeAt(0);
-            };
-        }
+        // The tile only shows a still frame, so a video always plays from the start
+        LightboxOverlay.ShowOverlay(lightboxItems, tappedIndex, 0, detailVm.Title);
     }
 }

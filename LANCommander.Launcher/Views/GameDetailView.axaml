@@ -26,7 +26,7 @@
                     <Image Source="{Binding ImageSource}"
                            Stretch="UniformToFill" />
                 </Border>
-                <!-- Video: muted autoplay, click to open lightbox.
+                <!-- Video: a still frame, click to play it in the lightbox.
                      A ContentControl whose Content is the video path (null
                      for screenshots) only realizes its template when non-null,
                      so screenshots never instantiate an InlineVideoPlayer/libvlc. -->
