@@ -254,6 +254,75 @@ namespace LANCommander.SDK
         }
 
         /// <summary>
+        /// Runs a Windows program, such as an installer or a codec setup, the way the game's own Windows
+        /// actions run on this host: directly on Windows, and elsewhere through the game's compatibility
+        /// runtime (e.g. umu/Proton) with the same options and Wine prefix as the game. Waits for it to exit.
+        /// </summary>
+        /// <returns>The program's exit code</returns>
+        public async Task<int> ExecuteInGameEnvironmentAsync(string installDirectory, Guid gameId, string fileName, string arguments, string workingDirectory = null, CancellationToken cancellationToken = default)
+        {
+            var manifest = await ManifestHelper.ReadAsync<Models.Manifest.Game>(installDirectory, gameId);
+
+            if (manifest == null)
+                throw new FileNotFoundException("Could not read the game manifest", ManifestHelper.GetPath(installDirectory, gameId));
+
+            // The program is a Windows program, but it takes the options of the game's own bridged action
+            var gameAction = GetBridgedAction(manifest);
+
+            var action = new Models.Manifest.Action
+            {
+                Name = Path.GetFileName(fileName),
+                Path = fileName,
+                Arguments = arguments,
+                WorkingDirectory = workingDirectory,
+                Platforms = RuntimePlatform.Windows,
+                OptionOverrides = gameAction?.OptionOverrides,
+            };
+
+            if (manifest.CustomFields != null)
+                foreach (var customField in manifest.CustomFields)
+                    AddVariable(customField.Name, customField.Value);
+
+            Process = new Process();
+
+            Process.StartInfo.FileName = fileName;
+            Process.StartInfo.Arguments = arguments ?? string.Empty;
+            Process.StartInfo.WorkingDirectory = string.IsNullOrWhiteSpace(workingDirectory) ? installDirectory : workingDirectory;
+
+            ApplyCompatibilityOptions(manifest, action, installDirectory);
+
+            // Waited on for its exit code, so never handed to the shell
+            Process.StartInfo.UseShellExecute = false;
+
+            logger?.LogInformation("Running {FileName} {Arguments} in the environment of game {GameId}",
+                Process.StartInfo.FileName, Process.StartInfo.Arguments, gameId);
+
+            Process.Start();
+
+            await Process.WaitForExitAsync(cancellationToken);
+
+            logger?.LogInformation("{FileName} exited with code {ExitCode}", fileName, Process.ExitCode);
+
+            return Process.ExitCode;
+        }
+
+        /// <summary>
+        /// The game action that runs through a compatibility runtime on this host, preferring the primary
+        /// one; null when none does
+        /// </summary>
+        private static Models.Manifest.Action GetBridgedAction(Models.Manifest.Game manifest)
+        {
+            var shims = CompatibilityResolver.GetShims(manifest);
+
+            return (manifest.Actions ?? [])
+                .OrderByDescending(a => a.Type == ActionType.Primary)
+                .ThenBy(a => a.SortOrder)
+                .FirstOrDefault(a => a.Platforms == RuntimePlatform.None
+                    ? shims.Any(s => s.HasCommandTemplate)
+                    : CompatibilityResolver.GetBridge(a.Platforms, shims) != null);
+        }
+
+        /// <summary>
         /// Lets <see cref="GameProcessStarter"/> start the game. Null when there is none, it declines,
         /// or it fails; the game is then started directly, so a starter can never stop a game from
         /// running.
