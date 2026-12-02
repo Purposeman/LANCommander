@@ -144,6 +144,7 @@ fi
   --disable-nls \
   --disable-x264 \
   --disable-x265 \
+  --disable-x26410b \
   --disable-crystalhd \
   --disable-postproc \
   --disable-dvdcss \
