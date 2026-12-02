@@ -25,6 +25,7 @@ internal sealed class VideoFrameRenderer : IFrameAnimation
     private static LibVLC? s_libVLC;
     private static bool s_initAttempted;
     private static bool s_available;
+    private static bool s_libVlcResolverSet;
 
     /// <summary>
     /// Returns <c>true</c> if libvlc native libraries were loaded successfully.
@@ -85,7 +86,8 @@ internal sealed class VideoFrameRenderer : IFrameAnimation
     /// <summary>
     /// On Linux, libvlc looks for libvlccore and its plugins where it was installed when built,
     /// not next to itself. Loading libvlccore from the bundle first satisfies libvlc's dependency
-    /// on it, and VLC_PLUGIN_PATH points VLC at the bundled plugins.
+    /// on it, and VLC_PLUGIN_PATH points VLC at the bundled plugins. LibVLCSharp refuses a libvlc
+    /// directory on Linux, so libvlc is loaded here and handed to LibVLCSharp's "libvlc" imports.
     /// </summary>
     private static void PrepareBundledLinuxLibVlc(string bundledPath)
     {
@@ -100,6 +102,17 @@ internal sealed class VideoFrameRenderer : IFrameAnimation
 
         if (File.Exists(libVlcCore))
             NativeLibrary.Load(libVlcCore);
+
+        var libVlc = NativeLibrary.Load(Path.Combine(bundledPath, "libvlc.so.5"));
+
+        // An assembly takes one resolver, and a failed initialisation can bring us back here
+        if (s_libVlcResolverSet)
+            return;
+
+        NativeLibrary.SetDllImportResolver(typeof(LibVLC).Assembly,
+            (name, _, _) => name == "libvlc" ? libVlc : IntPtr.Zero);
+
+        s_libVlcResolverSet = true;
     }
 
     [DllImport("libc", SetLastError = true)]
@@ -115,9 +128,14 @@ internal sealed class VideoFrameRenderer : IFrameAnimation
                 if (bundledPath != null)
                 {
                     if (OperatingSystem.IsLinux())
+                    {
                         PrepareBundledLinuxLibVlc(bundledPath);
-
-                    Core.Initialize(bundledPath);
+                        Core.Initialize();
+                    }
+                    else
+                    {
+                        Core.Initialize(bundledPath);
+                    }
                 }
 
                 s_libVLC = new LibVLC("--quiet", "--no-video-title-show");
