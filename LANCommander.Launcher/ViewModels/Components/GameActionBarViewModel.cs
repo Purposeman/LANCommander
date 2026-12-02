@@ -1312,6 +1312,12 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
                 _logger.LogWarning(ex, "Could not fetch tools for {GameId}", GameId);
             }
 
+            // Mods only meant for another platform aren't offered; those for this one are selected
+            var addonPlatforms = await AddonPlatformFilter.GetMatchesAsync(gameClient, availableAddons, _logger);
+            availableAddons = availableAddons
+                .Where(a => addonPlatforms.GetValueOrDefault(a.Id) != AddonPlatformMatch.OtherPlatform)
+                .ToArray();
+
             var needsDialog = availableAddons.Length > 0 || availableTools.Length > 0 || installDirectories.Length > 1;
 
             // ── Build options VM ───────────────────────────────────────────────
@@ -1339,7 +1345,8 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
             foreach (var addon in availableAddons
                          .OrderBy(a => a.Type)
                          .ThenBy(a => a.Title ?? string.Empty))
-                optionsVm.Addons.Add(new InstallAddonItemViewModel(addon, selectedByDefault: false));
+                optionsVm.Addons.Add(new InstallAddonItemViewModel(addon,
+                    selectedByDefault: addonPlatforms.GetValueOrDefault(addon.Id) == AddonPlatformMatch.ThisPlatform));
 
             // Add tools sorted by name
             foreach (var tool in availableTools.OrderBy(t => t.Name ?? string.Empty))
@@ -1820,6 +1827,13 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
                 .Select(g => g.Id)
                 .ToListAsync());
 
+        // Mods only meant for another platform aren't offered unless they're installed, so they can be
+        // removed; those for this one are selected
+        var addonPlatforms = await AddonPlatformFilter.GetMatchesAsync(gameClient, availableAddons, _logger);
+        availableAddons = availableAddons
+            .Where(a => installedAddonIds.Contains(a.Id) || addonPlatforms.GetValueOrDefault(a.Id) != AddonPlatformMatch.OtherPlatform)
+            .ToArray();
+
         // Build set of currently installed tool IDs (tracked per game)
         var installedToolIds = new HashSet<Guid>(
             (localGame.GameTools ?? [])
@@ -1866,7 +1880,8 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
         foreach (var addon in availableAddons
                      .OrderBy(a => a.Type)
                      .ThenBy(a => a.Title ?? string.Empty))
-            optionsVm.Addons.Add(new InstallAddonItemViewModel(addon, selectedByDefault: installedAddonIds.Contains(addon.Id)));
+            optionsVm.Addons.Add(new InstallAddonItemViewModel(addon,
+                selectedByDefault: installedAddonIds.Contains(addon.Id) || addonPlatforms.GetValueOrDefault(addon.Id) == AddonPlatformMatch.ThisPlatform));
 
         // Add tools sorted by name; pre-select currently installed ones
         foreach (var tool in availableTools.OrderBy(t => t.Name ?? string.Empty))
