@@ -41,6 +41,9 @@ VLC_VERSION="${VLC_VERSION:-3.0.21}"
 
 HOST="${1:?usage: $0 <host-triplet> <output-dir>}"
 OUTDIR="${2:?usage: $0 <host-triplet> <output-dir>}"
+# Absolute, since the build changes directory before collecting into it.
+mkdir -p "$OUTDIR"
+OUTDIR="$(cd "$OUTDIR" && pwd)"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKDIR="${WORKDIR:-$(pwd)/.vlc-build}"
