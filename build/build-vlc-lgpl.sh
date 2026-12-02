@@ -106,8 +106,9 @@ if [[ "$HOST" == *linux* ]]; then
   # needs GPLv3, glslang's CMake setup breaks). Build only what playback needs
   # (FFmpeg, dav1d for AV1, Matroska/Ogg demuxing) and let the rest of VLC use
   # the system libraries, which the dependency report below checks.
+  # speexdsp (the audio resampler) is built too: Bazzite doesn't ship it.
   CONTRIB_CONF+=(--disable-all --enable-ffmpeg --enable-dav1d
-    --enable-ebml --enable-matroska --enable-ogg --enable-zlib)
+    --enable-ebml --enable-matroska --enable-ogg --enable-zlib --enable-speexdsp)
 fi
 ../bootstrap --host="$HOST" --disable-gpl --disable-gnuv3 "${CONTRIB_CONF[@]}"
 make -j"$(nproc)"
