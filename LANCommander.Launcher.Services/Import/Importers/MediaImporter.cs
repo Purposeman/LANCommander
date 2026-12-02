@@ -100,7 +100,10 @@ public class MediaImporter(
 
         // Cached files are keyed by file ID and checksum, so a replaced image lands at a new path.
         // Drop the old one rather than leaving it behind in the media directory forever.
-        if (existing.FileId != importItemInfo.Record.FileId || existing.Crc32 != (importItemInfo.Record.Crc32 ?? string.Empty))
+        var fileChanged = existing.FileId != importItemInfo.Record.FileId
+                          || existing.Crc32 != (importItemInfo.Record.Crc32 ?? string.Empty);
+
+        if (fileChanged)
             mediaService.DeleteLocalMediaFile(existing);
 
         existing.FileId = importItemInfo.Record.FileId;
@@ -116,8 +119,10 @@ public class MediaImporter(
 
         await mediaService.UpdateAsync(existing);
 
-        // Defer download to parallel batch after queue processing
-        ImportContext.PendingMediaDownloads.Add(new PendingMediaDownload { Media = existing });
+        // Defer download to parallel batch after queue processing. A change that leaves the file
+        // as it was (a new name or position) doesn't need it downloaded again.
+        if (fileChanged || !mediaService.FileExists(existing))
+            ImportContext.PendingMediaDownloads.Add(new PendingMediaDownload { Media = existing });
 
         return true;
     }
