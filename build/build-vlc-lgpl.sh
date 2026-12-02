@@ -99,8 +99,10 @@ CONTRIB_CONF=()
 if [[ "$HOST" == *linux* ]]; then
   # gnutls pulls in nettle and gmp, and gmp needs (L)GPLv3, which --disable-gnuv3
   # rejects. On Linux the gnutls plugin links the system's libgnutls instead, which
-  # every desktop distro and SteamOS ship.
-  CONTRIB_CONF+=(--disable-gnutls --disable-nettle --disable-gmp)
+  # every desktop distro and SteamOS ship. asdcplib, srt and vncclient depend on
+  # nettle or gnutls and would pull them back in; none is needed for playback.
+  CONTRIB_CONF+=(--disable-gnutls --disable-nettle --disable-gmp
+    --disable-asdcplib --disable-srt --disable-vncclient)
 fi
 ../bootstrap --host="$HOST" --disable-gpl --disable-gnuv3 "${CONTRIB_CONF[@]}"
 make -j"$(nproc)"
