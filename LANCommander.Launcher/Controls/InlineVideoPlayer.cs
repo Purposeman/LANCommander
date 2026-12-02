@@ -3,6 +3,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using LANCommander.Launcher.Helpers;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace LANCommander.Launcher.Controls;
 
@@ -165,9 +167,10 @@ public class InlineVideoPlayer : Control, IDisposable, ICarouselPlaybackItem
             _renderer.FrameReady += InvalidateVisual;
             _renderer.Play(path, muted: true, loop: true);
         }
-        catch
+        catch (Exception ex)
         {
             // LibVLC initialisation may fail — control remains blank.
+            App.Services?.GetService<ILogger<InlineVideoPlayer>>()?.LogError(ex, "Could not play video {Path}", path);
         }
     }
 
