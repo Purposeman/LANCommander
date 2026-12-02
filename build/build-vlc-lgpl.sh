@@ -97,12 +97,12 @@ EOF
 
 CONTRIB_CONF=()
 if [[ "$HOST" == *linux* ]]; then
-  # gnutls pulls in nettle and gmp, and gmp needs (L)GPLv3, which --disable-gnuv3
-  # rejects. On Linux the gnutls plugin links the system's libgnutls instead, which
-  # every desktop distro and SteamOS ship. asdcplib, srt and vncclient depend on
-  # nettle or gnutls and would pull them back in; none is needed for playback.
-  CONTRIB_CONF+=(--disable-gnutls --disable-nettle --disable-gmp
-    --disable-asdcplib --disable-srt --disable-vncclient)
+  # VLC's contribs aren't maintained for native Linux builds: several fail (gmp
+  # needs GPLv3, glslang's CMake setup breaks). Build only what playback needs
+  # (FFmpeg, dav1d for AV1, Matroska/Ogg demuxing) and let the rest of VLC use
+  # the system libraries, which the dependency report below checks.
+  CONTRIB_CONF+=(--disable-all --enable-ffmpeg --enable-dav1d
+    --enable-ebml --enable-matroska --enable-ogg --enable-zlib)
 fi
 ../bootstrap --host="$HOST" --disable-gpl --disable-gnuv3 "${CONTRIB_CONF[@]}"
 make -j"$(nproc)"
