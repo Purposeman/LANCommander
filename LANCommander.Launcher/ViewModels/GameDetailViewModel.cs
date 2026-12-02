@@ -484,9 +484,7 @@ public partial class GameDetailViewModel : ViewModelBase
         if (game.Media == null)
             return;
 
-        var carouselMedia = GetCarouselMedia(game.Media);
-
-        if (!carouselMedia.Any())
+        if (!game.Media.Any(m => m.Type == MediaType.Screenshot || m.Type == MediaType.Video))
             return;
 
         IsLoadingMedia = true;
@@ -494,6 +492,13 @@ public partial class GameDetailViewModel : ViewModelBase
         {
             using var scope = _serviceProvider.CreateScope();
             var mediaClient = scope.ServiceProvider.GetRequiredService<MediaClient>();
+
+            await FillMediaSortOrderAsync(game.Media, mediaClient);
+
+            if (version != _loadVersion)
+                return;
+
+            var carouselMedia = GetCarouselMedia(game.Media);
 
             var screenshotTasks = new List<Task>();
 
@@ -542,6 +547,36 @@ public partial class GameDetailViewModel : ViewModelBase
         {
             IsLoadingMedia = false;
         }
+    }
+
+    /// <summary>
+    /// A game fetched from the server (the depot) comes as a manifest, which doesn't carry the
+    /// media's sort order, so every item is 0. Read the order from the media itself then; library
+    /// games already have it from the import.
+    /// </summary>
+    private async Task FillMediaSortOrderAsync(IEnumerable<SDK.Models.Media> media, MediaClient mediaClient)
+    {
+        var carouselMedia = media
+            .Where(m => m.Type == MediaType.Screenshot || m.Type == MediaType.Video)
+            .ToList();
+
+        if (carouselMedia.Count < 2 || carouselMedia.Any(m => m.SortOrder != 0))
+            return;
+
+        await Task.WhenAll(carouselMedia.Select(async m =>
+        {
+            try
+            {
+                var remote = await mediaClient.GetAsync(m.Id);
+
+                if (remote != null)
+                    m.SortOrder = remote.SortOrder;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Could not read the sort order of media {MediaId}", m.Id);
+            }
+        }));
     }
 
     /// <summary>
