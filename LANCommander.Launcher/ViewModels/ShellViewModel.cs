@@ -330,6 +330,9 @@ public partial class ShellViewModel : ViewModelBase
         // Saved from the Settings page; reflect it without re-saving or touching running games
         if (SetProperty(ref _isNetworkRelayEnabled, ReadNetworkRelaySetting(), nameof(IsNetworkRelayEnabled)))
             _logger.LogInformation("Network relay setting changed from Settings: {Enabled}", _isNetworkRelayEnabled);
+
+        // An install directory may have been added
+        _ = Task.Run(ScanInstallDirectoriesAsync);
     }
 
     private void OnNavigationPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -539,6 +542,8 @@ public partial class ShellViewModel : ViewModelBase
 
                 await importService.ImportLibraryAsync();
 
+                await ScanInstallDirectoriesAsync();
+
                 // Queue updates for installed games that take them now the library knows the latest versions
                 try
                 {
@@ -562,6 +567,28 @@ public partial class ShellViewModel : ViewModelBase
                 ImportTotal = 0;
                 IsImportRunning = false;
             });
+        }
+    }
+
+    /// <summary>
+    /// Marks games already installed in the install directories as installed, e.g. on a disk moved from
+    /// another computer, without downloading them again. Runs after the library import and whenever the
+    /// settings are saved, which is when a directory may have been added.
+    /// </summary>
+    private async Task ScanInstallDirectoriesAsync()
+    {
+        try
+        {
+            using var scope = _serviceProvider.CreateScope();
+            var settings = scope.ServiceProvider.GetRequiredService<SettingsProvider<Settings.Settings>>();
+            var scanner = scope.ServiceProvider.GetRequiredService<InstalledGameScanner>();
+
+            if (await scanner.ScanAsync(settings.CurrentValue.Games.InstallDirectories, IsOfflineMode) > 0)
+                await LoadViewModelsAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Searching the install directories for installed games failed");
         }
     }
 
