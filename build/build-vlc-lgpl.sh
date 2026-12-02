@@ -191,6 +191,17 @@ if [[ -z "$(find "$OUTDIR/plugins" -type f)" ]]; then
   exit 1
 fi
 
+# License texts, which have to accompany the binaries: VLC's own (LGPL 2.1) and those of
+# every contrib built into it (FFmpeg, dav1d, Ogg, ...).
+mkdir -p "$OUTDIR/licenses"
+cp COPYING.LIB "$OUTDIR/licenses/vlc-COPYING.LIB"
+for dir in contrib/build-"$HOST"/*/; do
+  name="$(basename "$dir")"
+  find "$dir" -maxdepth 1 -type f \( -iname 'COPYING*' -o -iname 'LICENSE*' -o -iname 'LICENCE*' \) \
+    | while read -r file; do cp "$file" "$OUTDIR/licenses/$name-$(basename "$file")"; done
+done
+ls "$OUTDIR/licenses"
+
 if [[ "$HOST" == *linux* ]]; then
   # Debug information makes up most of the size; the runtime is never debugged in place.
   find "$OUTDIR" -name "*.so*" -type f -exec strip --strip-unneeded {} +
