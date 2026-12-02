@@ -64,8 +64,6 @@ internal sealed class VideoFrameRenderer : IFrameAnimation
     /// </summary>
     private static string? GetBundledLibVlcPath()
     {
-        var appDir = Path.GetDirectoryName(Assembly.GetEntryAssembly()?.Location)
-                     ?? AppContext.BaseDirectory;
 
         string rid;
         if (OperatingSystem.IsLinux())
@@ -79,8 +77,27 @@ internal sealed class VideoFrameRenderer : IFrameAnimation
         else
             return null; // Windows package handled by VideoLAN.LibVLC.Windows NuGet targets
 
-        var candidate = Path.Combine(appDir, "libvlc", rid);
-        return Directory.Exists(candidate) ? candidate : null;
+        // A single-file build (the AppImage) runs from a temporary extraction directory, while
+        // libvlc stays next to the executable, so look there too.
+        var appDirs = new[]
+        {
+            Path.GetDirectoryName(Assembly.GetEntryAssembly()?.Location),
+            AppContext.BaseDirectory,
+            Path.GetDirectoryName(Environment.ProcessPath),
+        };
+
+        foreach (var appDir in appDirs)
+        {
+            if (string.IsNullOrEmpty(appDir))
+                continue;
+
+            var candidate = Path.Combine(appDir, "libvlc", rid);
+
+            if (Directory.Exists(candidate))
+                return candidate;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -131,6 +148,8 @@ internal sealed class VideoFrameRenderer : IFrameAnimation
             if (s_libVLC == null)
             {
                 var bundledPath = GetBundledLibVlcPath();
+
+                Logger?.LogDebug("Loading libvlc (bundled: {BundledPath})", bundledPath ?? "none");
                 if (bundledPath != null)
                 {
                     if (OperatingSystem.IsLinux())
