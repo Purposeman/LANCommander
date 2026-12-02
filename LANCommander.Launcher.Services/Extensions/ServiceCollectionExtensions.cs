@@ -93,6 +93,7 @@ namespace LANCommander.Launcher.Services.Extensions
             services.AddScoped<GameService>();
             services.AddScoped<GenreService>();
             services.AddScoped<ImportService>();
+            services.AddScoped<InstalledGameScanner>();
             services.AddScoped<LibraryService>();
             services.AddScoped<UserService>();
             services.AddScoped<DepotService>();
