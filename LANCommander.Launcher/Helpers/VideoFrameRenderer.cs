@@ -120,10 +120,28 @@ internal sealed class VideoFrameRenderer : IFrameAnimation
                 }
 
                 s_libVLC = new LibVLC("--quiet", "--no-video-title-show");
+                s_libVLC.Log += OnLibVlcLog;
             }
 
             return s_libVLC;
         }
+    }
+
+    /// <summary>
+    /// Passes libvlc's warnings and errors to the launcher log. Without them a video that fails
+    /// to play (a missing codec, audio output or library) leaves nothing to go on.
+    /// </summary>
+    private static void OnLibVlcLog(object? sender, LogEventArgs e)
+    {
+        if (e.Level < LibVLCSharp.Shared.LogLevel.Warning)
+            return;
+
+        var logger = App.Services?.GetService<ILogger<VideoFrameRenderer>>();
+
+        if (e.Level == LibVLCSharp.Shared.LogLevel.Error)
+            logger?.LogError("libvlc {Module}: {Message}", e.Module, e.Message);
+        else
+            logger?.LogWarning("libvlc {Module}: {Message}", e.Module, e.Message);
     }
 
     private readonly uint _maxWidth;
