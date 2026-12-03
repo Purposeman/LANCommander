@@ -286,7 +286,13 @@ public partial class GameDetailViewModel : ViewModelBase
         try
         {
             var bytes = await Task.Run(() => new DirectoryInfo(directory)
-                .EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
+                // Links aren't followed: a Wine prefix links z: to the root of the file system
+                .EnumerateFiles("*", new EnumerationOptions
+                {
+                    RecurseSubdirectories = true,
+                    IgnoreInaccessible = true,
+                    AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint,
+                })
                 .Sum(f => f.Length));
 
             // A newer measurement started while this one ran; let it win.
