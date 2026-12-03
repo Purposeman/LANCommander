@@ -2282,9 +2282,9 @@ namespace LANCommander.SDK.Services
                 return newInstallDirectory;
             }
 
-            var directories = Directory.GetDirectories(oldInstallDirectory, "*", SearchOption.AllDirectories);
-            var files = Directory.GetFiles(oldInstallDirectory, "*.*", SearchOption.AllDirectories);
-            var fileInfos = files.Select(f => new FileInfo(f));
+            // Links are recreated rather than followed: a Wine prefix links z: to the root of the file system
+            var tree = DirectoryHelper.GetTree(oldInstallDirectory);
+            var fileInfos = tree.Files.Select(f => new FileInfo(f)).ToList();
             var totalSize = fileInfos.Sum(fi => fi.Length);
             long totalPos = 0;
 
@@ -2293,9 +2293,23 @@ namespace LANCommander.SDK.Services
             _installProgress.BytesTransferred = totalPos;
             _installProgress.TotalBytes = totalSize;
 
-            foreach (var directory in directories)
+            Directory.CreateDirectory(newInstallDirectory);
+
+            foreach (var directory in tree.Directories)
             {
                 Directory.CreateDirectory(directory.Replace(oldInstallDirectory, newInstallDirectory));
+            }
+
+            foreach (var link in tree.Links)
+            {
+                try
+                {
+                    DirectoryHelper.CopyLink(link, oldInstallDirectory, newInstallDirectory);
+                }
+                catch (Exception ex)
+                {
+                    logger?.LogWarning(ex, "Could not recreate the link {Link} in the new install directory", link);
+                }
             }
 
             using (var fileTransferMonitor = new FileTransferMonitor(totalSize))

@@ -155,6 +155,63 @@ public class DirectoryHelperTests : IDisposable
         Assert.True(Directory.Exists(link));
     }
 
+    // ── GetTree and CopyLink ──────────────────────────────────────────────────
+
+    [Fact]
+    public void GetTree_ListsLinksWithoutFollowingThem()
+    {
+        var outside = MakeDir("outside", "sub");
+        WriteFile(outside, "big.bin");
+        var game = MakeDir("game");
+        var dosdevices = MakeDir("game", "pfx", "dosdevices");
+        WriteFile(game, "game.exe");
+
+        var link = Path.Combine(dosdevices, "z:");
+
+        if (!TryLink(link, Path.Combine(_tempDir, "outside")))
+            return;
+
+        var tree = DirectoryHelper.GetTree(game);
+
+        Assert.Equal([Path.Combine(game, "game.exe")], tree.Files);
+        Assert.Equal([link], tree.Links);
+        Assert.Equal([Path.Combine(game, "pfx"), dosdevices], tree.Directories.OrderBy(d => d.Length));
+    }
+
+    [Fact]
+    public void CopyLink_KeepsRelativeAndOutsideTargets()
+    {
+        var oldGame = MakeDir("old");
+        var newGame = MakeDir("new");
+        var outside = MakeDir("outside");
+
+        if (!TryLink(Path.Combine(oldGame, "z:"), outside))
+            return;
+
+        Directory.CreateSymbolicLink(Path.Combine(oldGame, "pfx"), ".");
+
+        DirectoryHelper.CopyLink(Path.Combine(oldGame, "z:"), oldGame, newGame);
+        DirectoryHelper.CopyLink(Path.Combine(oldGame, "pfx"), oldGame, newGame);
+
+        Assert.Equal(outside, new DirectoryInfo(Path.Combine(newGame, "z:")).LinkTarget);
+        Assert.Equal(".", new DirectoryInfo(Path.Combine(newGame, "pfx")).LinkTarget);
+    }
+
+    [Fact]
+    public void CopyLink_PointsFullPathsIntoTheOldDirectoryAtTheNewOne()
+    {
+        var oldGame = MakeDir("old");
+        var newGame = MakeDir("new");
+        WriteFile(oldGame, "game.exe");
+
+        if (!TryLink(Path.Combine(oldGame, "start.exe"), Path.Combine(oldGame, "game.exe")))
+            return;
+
+        DirectoryHelper.CopyLink(Path.Combine(oldGame, "start.exe"), oldGame, newGame);
+
+        Assert.Equal(Path.Combine(newGame, "game.exe"), new FileInfo(Path.Combine(newGame, "start.exe")).LinkTarget);
+    }
+
     // ── IsDirectoryWritable ───────────────────────────────────────────────────
 
     [Fact]

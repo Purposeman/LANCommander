@@ -52,6 +52,68 @@ namespace LANCommander.SDK.Helpers
             }
         }
 
+        /// <summary>
+        /// A directory's contents without following links: the directories to create, the files to copy and
+        /// the links to recreate. A Wine prefix links z: to the root of the file system, so following links
+        /// would take in the whole file system.
+        /// </summary>
+        public static DirectoryTree GetTree(string root)
+        {
+            var tree = new DirectoryTree();
+
+            void Walk(string directory)
+            {
+                foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
+                {
+                    var attributes = File.GetAttributes(entry);
+
+                    if (attributes.HasFlag(FileAttributes.ReparsePoint))
+                        tree.Links.Add(entry);
+                    else if (attributes.HasFlag(FileAttributes.Directory))
+                    {
+                        tree.Directories.Add(entry);
+                        Walk(entry);
+                    }
+                    else
+                        tree.Files.Add(entry);
+                }
+            }
+
+            Walk(root);
+
+            return tree;
+        }
+
+        /// <summary>
+        /// Recreates a link from one directory in another. A link pointing into the old directory with a full
+        /// path is pointed at the same place in the new one; other targets are kept as they are.
+        /// </summary>
+        public static void CopyLink(string link, string oldRoot, string newRoot)
+        {
+            var info = new FileInfo(link);
+            var target = info.LinkTarget
+                ?? throw new IOException($"{link} is not a symbolic link and can't be recreated");
+
+            var oldRootWithSeparator = Path.TrimEndingDirectorySeparator(oldRoot) + Path.DirectorySeparatorChar;
+
+            if (Path.IsPathRooted(target) && target.StartsWith(oldRootWithSeparator, StringComparison.Ordinal))
+                target = Path.Combine(newRoot, Path.GetRelativePath(oldRoot, target));
+
+            var destination = Path.Combine(newRoot, Path.GetRelativePath(oldRoot, link));
+
+            if (info.Attributes.HasFlag(FileAttributes.Directory))
+                Directory.CreateSymbolicLink(destination, target);
+            else
+                File.CreateSymbolicLink(destination, target);
+        }
+
+        public class DirectoryTree
+        {
+            public List<string> Directories { get; } = new();
+            public List<string> Files { get; } = new();
+            public List<string> Links { get; } = new();
+        }
+
         public static int DeletePartialExtraction(string destination, IEnumerable<string> createdFiles, bool removeDestinationIfEmpty = false)
         {
             if (String.IsNullOrWhiteSpace(destination) || createdFiles == null)
