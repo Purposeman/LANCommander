@@ -2,7 +2,7 @@
     LANCommander Skriptbyggare
 
     Sätter ihop skript för spel och moddar av moduler: köra ett program eller en .bat, lägga till en
-    registerfil eller ett registervärde, packa upp ett arkiv. Skriptet växer fram i rutan längst ned
+    registerfil eller ett registervärde, packa upp ett arkiv, kopiera filer till en sökväg i Windows. Skriptet växer fram i rutan längst ned
     och klistras in på servern.
 
     Starta: högerklicka på filen och välj "Kör med PowerShell", eller
@@ -19,6 +19,7 @@ $ModuleTypes = [ordered]@{
     RegValue      = 'Lägg till registervärde'
     ExtractZip    = 'Packa upp zip i spelmappen'
     ServerArchive = 'Packa upp spel/modd från servern'
+    CopyTo        = 'Kopiera fil/mapp till sökväg i Windows'
 }
 
 $Platforms = [ordered]@{
@@ -46,6 +47,8 @@ function New-BuilderModule([string]$Type = 'Program', [bool]$Once = $true) {
         Value       = ''
         GameId      = ''
         Destination = ''
+        Source      = ''
+        Target      = '%USERPROFILE%\Documents\'
     }
 }
 
@@ -71,6 +74,7 @@ function Get-ModuleTitle($Module) {
         'RegValue'      { $what = (@($Module.Key.TrimEnd('\'), $Module.Name) | Where-Object { $_ }) -join '\' }
         'ExtractZip'    { $what = $Module.File }
         'ServerArchive' { $what = $Module.GameId }
+        'CopyTo'        { $what = "$($Module.Source) -> $($Module.Target)" }
     }
 
     $title = "$($ModuleTypes[$Module.Type]): $what"
@@ -101,6 +105,23 @@ function Get-RegistryFileText($Module) {
     ) -join "`r`n"
 }
 
+# Sökväg med \ för en .bat, utan citattecken och avslutande \
+function ConvertTo-BatchPath([string]$Path) {
+    $Path.Trim().Trim('"').Replace('/', '\').TrimEnd('\')
+}
+
+# Kopierar %1 (fil eller mapp, relativ till spelmappen) till mappen %2. call låter %2 innehålla
+# miljövariabler som %USERPROFILE%. goto i stället för ( ) eftersom sökvägar kan innehålla parenteser.
+$CopyToBatch = @(
+    '@echo off'
+    'set "src=%~dp0..\..\%~1"'
+    'if not exist "%src%\*" goto file'
+    'call xcopy "%src%\*" "%~2\" /e /i /y /q'
+    'goto :eof'
+    ':file'
+    'call xcopy "%src%" "%~2\" /y /q'
+)
+
 # Raderna för en modul, utan plattformsvillkor
 function Get-ModuleLines($Module) {
     $once = if ($Module.Once) { ' -Once' } else { '' }
@@ -129,6 +150,20 @@ function Get-ModuleLines($Module) {
             (Get-RegistryFileText $Module) -split "`r`n" | ForEach-Object { "    $(ConvertTo-Quoted $_)" }
             ')'
             "Invoke-InPrefix -RegFile `$reg$once | Out-Null"
+        }
+        'CopyTo' {
+            # Kopieringen görs av en .bat i prefixet, där Windows-sökvägarna finns (prefixet skapas om det saknas).
+            # Sökvägarna skickas som argument, så att "en gång" kör om när de ändras.
+            $source = ConvertTo-Quoted (ConvertTo-BatchPath $Module.Source).TrimStart('\')
+            $target = ConvertTo-Quoted (ConvertTo-BatchPath $Module.Target)
+
+            '$bat = Join-Path $InstallDirectory ''.lancommander/scriptbuilder/copy-to.bat'''
+            'New-Item -ItemType Directory -Force -Path (Split-Path $bat) | Out-Null'
+            '$lines = @('
+            $CopyToBatch | ForEach-Object { "    $(ConvertTo-Quoted $_)" }
+            ')'
+            '[IO.File]::WriteAllText($bat, ($lines -join "`r`n") + "`r`n")'
+            "Invoke-InPrefix `$bat -ArgumentList $source, $target$once | Out-Null"
         }
         { $_ -in 'ExtractZip', 'ServerArchive' } {
             if ($Module.Type -eq 'ExtractZip') {
@@ -290,6 +325,8 @@ $fieldSpecs = @(
     @{ Name = 'Value';       Label = 'Värde:';             Types = 'RegValue' }
     @{ Name = 'GameId';      Label = 'ID på servern:';     Types = 'ServerArchive' }
     @{ Name = 'Destination'; Label = 'Packa upp till:';    Types = 'ExtractZip', 'ServerArchive' }
+    @{ Name = 'Source';      Label = 'Fil eller mapp:';    Types = 'CopyTo' }
+    @{ Name = 'Target';      Label = 'Till mappen:';       Types = 'CopyTo' }
 )
 
 $fields = @{}
@@ -309,7 +346,7 @@ foreach ($spec in $fieldSpecs) {
     $y += 30
 }
 
-$typeHelp = Add-Control $editor (New-Label '') 12 ($y + 6) 555 80 'Top, Left, Right'
+$typeHelp = Add-Control $editor (New-Label '') 12 248 555 110 'Top, Left, Right'
 $typeHelp.ForeColor = [System.Drawing.Color]::DimGray
 
 $typeHelps = @{
@@ -318,6 +355,7 @@ $typeHelps = @{
     RegValue      = "Skriver ett värde i registret. Nyckeln börjar med HKEY_CURRENT_USER\ eller HKEY_LOCAL_MACHINE\. Tomt värdenamn = standardvärdet. DWORD skrivs som ett tal. HKEY_LOCAL_MACHINE kräver administratör på Windows."
     ExtractZip    = "Packar upp en .zip som finns i spelmappen, t.ex. pod-proton.zip. Tomt ""Packa upp till"" = spelmappen. Befintliga filer skrivs över."
     ServerArchive = "Hämtar och packar upp senaste arkivet för ett spel eller en modd på servern. ID:t är GUID:en i adressen när du öppnar den på servern."
+    CopyTo        = "Kopierar en fil eller innehållet i en mapp i spelmappen (t.ex. mydocs från modden) till en mapp i Windows, t.ex. %USERPROFILE%\Documents\My Games\XIII, %APPDATA%\Spel eller %SystemRoot%\SysWOW64. På Linux hamnar det i spelets prefix, som skapas om det saknas. Befintliga filer skrivs över: låt ""en gång"" vara ikryssat om spelet sparar där. Mappar under C:\Windows och Program Files kräver administratör på Windows. Undvik å, ä och ö."
 }
 
 # Skriptet
@@ -377,16 +415,27 @@ function Update-Fields {
         $platformBox.SelectedItem = $Platforms[$module.Platform]
         $onceBox.Checked = [bool]$module.Once
 
-        foreach ($name in $fields.Keys) {
+        $y = 122
+
+        foreach ($spec in $fieldSpecs) {
+            $name = $spec.Name
             $field = $fields[$name]
             $visible = $field.Types -contains $module.Type
             $field.Label.Visible = $visible
             $field.Input.Visible = $visible
 
+            # Bara synliga fält tar plats
+            if ($visible) {
+                $field.Label.Top = $y + 3
+                $field.Input.Top = $y
+                $y += 30
+            }
+
             if ($name -eq 'ValueType') { $field.Input.SelectedItem = $module.ValueType }
             else { $field.Input.Text = $module.$name }
         }
 
+        $typeHelp.Top = $y + 6
         $typeHelp.Text = $typeHelps[$module.Type]
     }
 
