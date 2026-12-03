@@ -2168,6 +2168,21 @@ namespace LANCommander.SDK.Services
                 Directory.Delete(metadataPath, true);
 
             DirectoryHelper.DeleteEmptyDirectories(installDirectory);
+
+            // What the game left behind goes too: saves (which are on the server), settings, logs and files its
+            // scripts made. Not for an addon, which shares the base game's directory.
+            if (!manifest.IsAddon && CanDeleteInstallDirectory(installDirectory, gameId, settingsProvider.CurrentValue.Games.InstallDirectories))
+            {
+                try
+                {
+                    Directory.Delete(installDirectory, true);
+                    logger?.LogInformation("Removed the install directory {InstallDirectory} with what was left in it", installDirectory);
+                }
+                catch (Exception ex)
+                {
+                    logger?.LogWarning(ex, "Could not remove everything left in {InstallDirectory}", installDirectory);
+                }
+            }
             #endregion
 
             await ReportLifecycleAsync(LauncherEventType.GameUninstalled, gameId);
@@ -3894,6 +3909,51 @@ namespace LANCommander.SDK.Services
         /// a base game, another addon, or a tool. Each keeps its metadata in its own folder under
         /// <c>.lancommander</c>, so their presence there is what makes the directory shared.
         /// </summary>
+        /// <summary>
+        /// Whether an uninstalled game's directory may be deleted with everything left in it. Never a library
+        /// directory, a directory holding one, the root of a drive or the home directory, a link, or a directory
+        /// that still holds other installed content.
+        /// </summary>
+        internal static bool CanDeleteInstallDirectory(string installDirectory, Guid gameId, IEnumerable<string> libraryDirectories)
+        {
+            if (string.IsNullOrWhiteSpace(installDirectory) || !Directory.Exists(installDirectory))
+                return false;
+
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+            static string Normalize(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+
+            var directory = Normalize(installDirectory);
+            var root = Path.GetPathRoot(directory);
+
+            if (string.IsNullOrEmpty(root) || string.Equals(Normalize(root), directory, comparison))
+                return false;
+
+            var protectedDirectories = (libraryDirectories ?? [])
+                .Append(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))
+                .Where(d => !string.IsNullOrWhiteSpace(d))
+                .Select(Normalize);
+
+            foreach (var protectedDirectory in protectedDirectories)
+            {
+                if (string.Equals(protectedDirectory, directory, comparison)
+                    || protectedDirectory.StartsWith(directory + Path.DirectorySeparatorChar, comparison))
+                    return false;
+            }
+
+            try
+            {
+                if (new DirectoryInfo(directory).Attributes.HasFlag(FileAttributes.ReparsePoint))
+                    return false;
+            }
+            catch
+            {
+                return false;
+            }
+
+            return !IsInstallDirectoryShared(directory, gameId);
+        }
+
         internal static bool IsInstallDirectoryShared(string installDirectory, Guid gameId)
         {
             if (string.IsNullOrWhiteSpace(installDirectory))
