@@ -9,9 +9,14 @@ namespace LANCommander.SDK.Helpers
 {
     public static class DirectoryHelper
     {
+        /// <summary>
+        /// Deletes the empty directories in a directory, and the directory itself when it ends up empty.
+        /// Links are never followed: a Wine prefix inside a game's directory links z: to the root of the
+        /// file system, and following it would delete every empty directory the user can write to.
+        /// </summary>
         public static void DeleteEmptyDirectories(string directory)
         {
-            if (!String.IsNullOrWhiteSpace(directory) && Directory.Exists(directory))
+            if (!String.IsNullOrWhiteSpace(directory) && Directory.Exists(directory) && !IsLink(directory))
             {
                 try
                 {
@@ -32,7 +37,21 @@ namespace LANCommander.SDK.Helpers
                 catch { }
             }
         }
-        
+
+        /// <summary>Whether a directory is a symbolic link or, on Windows, a junction</summary>
+        private static bool IsLink(string directory)
+        {
+            try
+            {
+                return new DirectoryInfo(directory).Attributes.HasFlag(FileAttributes.ReparsePoint);
+            }
+            catch
+            {
+                // When in doubt, leave it alone
+                return true;
+            }
+        }
+
         public static int DeletePartialExtraction(string destination, IEnumerable<string> createdFiles, bool removeDestinationIfEmpty = false)
         {
             if (String.IsNullOrWhiteSpace(destination) || createdFiles == null)

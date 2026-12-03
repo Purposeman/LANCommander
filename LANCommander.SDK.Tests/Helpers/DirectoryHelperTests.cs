@@ -108,6 +108,53 @@ public class DirectoryHelperTests : IDisposable
         Assert.Null(ex);
     }
 
+    private static bool TryLink(string link, string target)
+    {
+        try
+        {
+            Directory.CreateSymbolicLink(link, target);
+            return true;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            // Windows without the right to create links
+            return false;
+        }
+    }
+
+    [Fact]
+    public void DeleteEmptyDirectories_DoesNotFollowLinksOutOfTheDirectory()
+    {
+        // A Wine prefix in the game's directory links z: to the root of the file system
+        var outside = MakeDir("outside");
+        var outsideEmpty = MakeDir("outside", "empty");
+        var game = MakeDir("game");
+        var dosdevices = MakeDir("game", ".umu", "dosdevices");
+
+        if (!TryLink(Path.Combine(dosdevices, "z:"), outside))
+            return;
+
+        DirectoryHelper.DeleteEmptyDirectories(game);
+
+        Assert.True(Directory.Exists(outsideEmpty));
+    }
+
+    [Fact]
+    public void DeleteEmptyDirectories_DoesNotDeleteALinkToAnEmptyDirectory()
+    {
+        var target = MakeDir("target");
+        var game = MakeDir("game");
+        var link = Path.Combine(game, "pfx");
+
+        if (!TryLink(link, target))
+            return;
+
+        DirectoryHelper.DeleteEmptyDirectories(link);
+
+        Assert.True(Directory.Exists(target));
+        Assert.True(Directory.Exists(link));
+    }
+
     // ── IsDirectoryWritable ───────────────────────────────────────────────────
 
     [Fact]
