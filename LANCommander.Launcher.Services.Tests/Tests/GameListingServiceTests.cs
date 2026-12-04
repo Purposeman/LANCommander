@@ -1,6 +1,7 @@
 using LANCommander.Launcher.Data.Models;
 using LANCommander.Launcher.Models;
 using LANCommander.Launcher.Services.Tests.Helpers;
+using LANCommander.SDK.Enums;
 using LANCommander.SDK.Models;
 using Shouldly;
 using Xunit;
@@ -61,6 +62,19 @@ public class GameListingServiceTests
 
         listing.Online.ShouldBeFalse();
         listing.Games.Select(g => g.Title).ShouldBe(["Mine"]);
+    }
+
+    [Fact]
+    public void OnlyPrimaryActionsAreWaysToPlay()
+    {
+        var actions = GameListingService.GetPlayActions(
+        [
+            new SDK.Models.Manifest.Action { Id = Guid.NewGuid(), Name = "Classic", Type = ActionType.Primary },
+            new SDK.Models.Manifest.Action { Id = Guid.NewGuid(), Name = "Remake", Type = ActionType.Primary },
+            new SDK.Models.Manifest.Action { Id = Guid.NewGuid(), Name = "Settings", Type = ActionType.Config },
+        ]);
+
+        actions.Select(a => a.Name).ShouldBe(["Classic", "Remake"]);
     }
 
     [Fact]

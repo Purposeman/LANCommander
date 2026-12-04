@@ -18,10 +18,22 @@ namespace LANCommander.Launcher.Models
         public bool UpdateAvailable { get; set; }
         public bool InLibrary { get; set; }
 
+        /// <summary>
+        /// The ways to play an installed game, e.g. classic and remastered. The player chooses when there's
+        /// more than one; Run starts the first unless told otherwise.
+        /// </summary>
+        public List<GameListingAction> Actions { get; set; } = [];
+
         public GameListingMedia? Cover { get; set; }
         public GameListingMedia? Background { get; set; }
         public GameListingMedia? Logo { get; set; }
         public GameListingMedia? Grid { get; set; }
+    }
+
+    public class GameListingAction
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = "";
     }
 
     public class GameListingMedia

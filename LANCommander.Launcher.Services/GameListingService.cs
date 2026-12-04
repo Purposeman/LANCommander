@@ -19,6 +19,7 @@ namespace LANCommander.Launcher.Services
         AuthenticationService authenticationService,
         IConnectionClient connectionClient,
         DepotClient depotClient,
+        GameClient gameClient,
         MediaClient mediaClient) : BaseService(logger)
     {
         public async Task<GameListing> GetAsync()
@@ -32,8 +33,40 @@ namespace LANCommander.Launcher.Services
                 .Include(g => g.Libraries)
                 .ToListAsync();
 
-            return Build(localGames, userId, await GetDepotGamesAsync(), ToListingMedia);
+            var listing = Build(localGames, userId, await GetDepotGamesAsync(), ToListingMedia);
+
+            var installDirectories = localGames.ToDictionary(g => g.Id, g => g.InstallDirectory);
+
+            await Parallel.ForEachAsync(
+                listing.Games.Where(g => g.Installed),
+                new ParallelOptions { MaxDegreeOfParallelism = 8 },
+                async (game, _) => game.Actions = await GetPlayActionsAsync(game.Id, installDirectories[game.Id]));
+
+            return listing;
         }
+
+        private async Task<List<GameListingAction>> GetPlayActionsAsync(Guid gameId, string? installDirectory)
+        {
+            if (String.IsNullOrWhiteSpace(installDirectory))
+                return [];
+
+            try
+            {
+                return GetPlayActions(await gameClient.GetActionsAsync(installDirectory, gameId));
+            }
+            catch (Exception ex)
+            {
+                Logger?.LogWarning(ex, "Could not get the actions of game {GameId}", gameId);
+                return [];
+            }
+        }
+
+        /// <summary>The primary actions, which are the ones the launcher's Play button offers</summary>
+        internal static List<GameListingAction> GetPlayActions(IEnumerable<SDK.Models.Manifest.Action>? actions)
+            => (actions ?? [])
+                .Where(a => a.Type == ActionType.Primary && a.Id.HasValue)
+                .Select(a => new GameListingAction { Id = a.Id!.Value, Name = a.Name })
+                .ToList();
 
         private async Task<ICollection<SDK.Models.DepotGame>?> GetDepotGamesAsync()
         {
