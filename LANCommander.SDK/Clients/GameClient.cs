@@ -3074,15 +3074,28 @@ namespace LANCommander.SDK.Services
 
         /// <summary>
         /// Asks the player whether to use the server's latest save, which isn't the one this device last
-        /// synced. Without anyone to ask, the latest save is used, as the local one stays on the server
-        /// once it is uploaded.
+        /// synced. Without anyone to ask, the latest save is used and the local one is backed up first, as
+        /// it may never have been uploaded.
         /// </summary>
-        private async Task<bool> ShouldDownloadSaveAsync(Models.Manifest.Game manifest, GameSave latestSave, DateTime latestSaveDate, SaveState saveState, DateTime? newestLocalFile)
+        private async Task<bool> ShouldDownloadSaveAsync(string installDirectory, Models.Manifest.Game manifest, GameSave latestSave, DateTime latestSaveDate, SaveState saveState, DateTime? newestLocalFile)
         {
             var prompt = saveSyncPrompts?.FirstOrDefault();
 
             if (prompt == null)
-                return true;
+            {
+                try
+                {
+                    await saveClient.BackUpLocalSaveAsync(installDirectory, manifest);
+
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    logger?.LogError(ex, "Could not back up the local save for game {GameId}, keeping it instead of downloading save {SaveId}", manifest.Id, latestSave.Id);
+
+                    return false;
+                }
+            }
 
             try
             {
@@ -3243,7 +3256,7 @@ namespace LANCommander.SDK.Services
                                     {
                                         logger?.LogDebug("Save {SaveId} for game {GameId} is up to date on this device (save date: {SaveDate:o})", latestSave.Id, manifest.Id, latestSaveDate);
                                     }
-                                    else if (await ShouldDownloadSaveAsync(manifest, latestSave, latestSaveDate, saveState, newestLocalFile))
+                                    else if (await ShouldDownloadSaveAsync(installDirectory, manifest, latestSave, latestSaveDate, saveState, newestLocalFile))
                                     {
                                         logger?.LogInformation("Downloading save {SaveId} for game {GameId} (save date: {SaveDate:o}, last synced save on this device: {LocalSaveId})",
                                             latestSave.Id, manifest.Id, latestSaveDate, saveState?.SaveId);

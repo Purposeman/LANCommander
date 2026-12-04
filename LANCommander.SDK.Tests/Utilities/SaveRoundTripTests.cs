@@ -405,6 +405,38 @@ public class SaveRoundTripTests : IDisposable
         Assert.True(stream.Length > 0);
     }
 
+    [Fact]
+    public async Task Backup_RestoresTheSaveItWasMadeFrom()
+    {
+        var manifest = Manifest(FileSavePath("save.dat"));
+
+        WriteFile(_sourceInstall, "save.dat", "local");
+
+        var backup = await _saveClient.BackUpLocalSaveAsync(_sourceInstall, manifest);
+
+        WriteFile(_sourceInstall, "save.dat", "from-server");
+
+        Assert.True(await _saveClient.RestoreAsync(backup, _sourceInstall, manifest.Id));
+        Assert.Equal("local", ReadFile(_sourceInstall, "save.dat"));
+    }
+
+    [Fact]
+    public async Task Backup_KeepsOnlyTheMostRecent()
+    {
+        var manifest = Manifest(FileSavePath("save.dat"));
+        var backups = new List<string>();
+
+        WriteFile(_sourceInstall, "save.dat", "local");
+
+        for (var i = 0; i < 7; i++)
+        {
+            backups.Add(await _saveClient.BackUpLocalSaveAsync(_sourceInstall, manifest));
+            await Task.Delay(5);
+        }
+
+        Assert.Equal(backups.Skip(2), backups.Where(File.Exists));
+    }
+
     // ── Wine prefix ───────────────────────────────────────────────────────────
 
     [Fact]

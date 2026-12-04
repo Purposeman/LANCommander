@@ -378,6 +378,35 @@ namespace LANCommander.SDK.Services
             }
         }
 
+        public const string SaveBackupsDirectoryName = "SaveBackups";
+
+        private const int MaxSaveBackups = 5;
+
+        /// <summary>
+        /// Packs the save on this device into the game's metadata directory, for when it is about to be
+        /// replaced without anyone having been asked. The most recent backups are kept.
+        /// </summary>
+        /// <returns>The path of the backup</returns>
+        public async Task<string> BackUpLocalSaveAsync(string installDirectory, SDK.Models.Manifest.Game manifest)
+        {
+            var directory = GameClient.GetMetadataFilePath(installDirectory, manifest.Id, SaveBackupsDirectoryName);
+            var path = Path.Combine(directory, $"{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}.zip");
+
+            Directory.CreateDirectory(directory);
+
+            using (var stream = await PackAsync(installDirectory, manifest))
+            using (var file = File.Create(path))
+                await stream.CopyToAsync(file);
+
+            // The names sort by date
+            foreach (var oldBackup in Directory.GetFiles(directory, "*.zip").OrderByDescending(f => f, StringComparer.Ordinal).Skip(MaxSaveBackups))
+                File.Delete(oldBackup);
+
+            logger?.LogInformation("Backed up the save on this device for game {GameId} to {Path}", manifest.Id, path);
+
+            return path;
+        }
+
         public const string SaveStateFilename = "SaveState";
 
         /// <summary>

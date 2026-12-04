@@ -8,8 +8,8 @@ namespace LANCommander.SDK.Abstractions;
 /// <summary>
 /// Asks the player whether to use the server's latest save when it isn't the one this device last
 /// synced, e.g. because another device played since. Optional: where none is registered, such as
-/// when a game is started from the command line, the latest save is downloaded. The local save is
-/// uploaded when the game exits either way, and the other remains on the server.
+/// when a game is started from the command line, the local save is backed up and the latest save is
+/// downloaded. The save that is played is uploaded when the game exits, and the other remains on the server.
 /// </summary>
 public interface ISaveSyncPrompt
 {
