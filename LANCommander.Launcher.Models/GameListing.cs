@@ -1,0 +1,42 @@
+namespace LANCommander.Launcher.Models
+{
+    /// <summary>The games the List command writes for other programs, such as the Decky plugin</summary>
+    public class GameListing
+    {
+        /// <summary>Whether the list comes from the server. Otherwise it's the local library as last synced.</summary>
+        public bool Online { get; set; }
+
+        public List<GameListingItem> Games { get; set; } = [];
+    }
+
+    public class GameListingItem
+    {
+        public Guid Id { get; set; }
+        public string Title { get; set; } = "";
+        public string SortTitle { get; set; } = "";
+        public bool Installed { get; set; }
+        public bool UpdateAvailable { get; set; }
+        public bool InLibrary { get; set; }
+
+        public GameListingMedia? Cover { get; set; }
+        public GameListingMedia? Background { get; set; }
+        public GameListingMedia? Logo { get; set; }
+        public GameListingMedia? Grid { get; set; }
+    }
+
+    public class GameListingMedia
+    {
+        public Guid Id { get; set; }
+
+        /// <summary>Changes when the file does</summary>
+        public string? Crc32 { get; set; }
+
+        public string? MimeType { get; set; }
+
+        /// <summary>The file on this computer, or null if it hasn't been downloaded</summary>
+        public string? Path { get; set; }
+
+        /// <summary>A smaller version of the image on the server</summary>
+        public string? ThumbnailUrl { get; set; }
+    }
+}

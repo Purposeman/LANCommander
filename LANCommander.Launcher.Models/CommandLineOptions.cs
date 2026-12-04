@@ -82,6 +82,13 @@ namespace LANCommander.Launcher.Models
     [Verb("Sync", HelpText = "Sync library items from the server")]
     public class SyncCommandLineOptions { }
 
+    [Verb("List", HelpText = "Write the games you have access to, and which are installed, to a JSON file")]
+    public class ListCommandLineOptions
+    {
+        [Option("Output", HelpText = "The path of the JSON file to write", Required = true)]
+        public string Output { get; set; }
+    }
+
     [Verb("Import", HelpText = "Upload and import a game/redistributable/server to the server (Admin Only)")]
     public class ImportCommandLineOptions
     {

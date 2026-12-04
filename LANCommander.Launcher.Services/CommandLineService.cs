@@ -1,4 +1,5 @@
 ﻿using System.Runtime.InteropServices;
+using System.Text.Json;
 using CommandLine;
 using LANCommander.Launcher.Models;
 using LANCommander.SDK.Enums;
@@ -14,6 +15,7 @@ namespace LANCommander.Launcher.Services
         AuthenticationService authenticationService,
         UserService userService,
         GameService gameService,
+        GameListingService gameListingService,
         InstallService installService,
         ImportService importService,
         ProfileService profileService,
@@ -37,6 +39,7 @@ namespace LANCommander.Launcher.Services
                     UninstallCommandLineOptions,
                     RunCommandLineOptions,
                     SyncCommandLineOptions,
+                    ListCommandLineOptions,
                     ImportCommandLineOptions,
                     ExportCommandLineOptions,
                     UploadCommandLineOptions,
@@ -50,6 +53,7 @@ namespace LANCommander.Launcher.Services
             await result.WithParsedAsync<UninstallCommandLineOptions>(Uninstall);
             await result.WithParsedAsync<RunCommandLineOptions>(Run);
             await result.WithParsedAsync<SyncCommandLineOptions>(Sync);
+            await result.WithParsedAsync<ListCommandLineOptions>(List);
             await result.WithParsedAsync<ImportCommandLineOptions>(Import);
             await result.WithParsedAsync<ExportCommandLineOptions>(Export);
             await result.WithParsedAsync<UploadCommandLineOptions>(Upload);
@@ -266,6 +270,30 @@ namespace LANCommander.Launcher.Services
             };*/
 
             await importService.ImportAsync();
+        }
+
+        private async Task List(ListCommandLineOptions options)
+        {
+            try
+            {
+                var listing = await gameListingService.GetAsync();
+
+                // Written to a file, as the log goes to the console. Moved into place once complete, so
+                // whoever reads it never sees half a list.
+                var temporaryPath = $"{options.Output}.{Guid.NewGuid():N}.tmp";
+
+                await File.WriteAllTextAsync(temporaryPath, JsonSerializer.Serialize(listing, JsonSerializerOptions.Web));
+
+                File.Move(temporaryPath, options.Output, true);
+
+                Logger.LogInformation("Wrote {Count} games to {Path}", listing.Games.Count, options.Output);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Could not list games");
+
+                Environment.ExitCode = 1;
+            }
         }
 
         private async Task Import(ImportCommandLineOptions options)

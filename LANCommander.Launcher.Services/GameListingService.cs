@@ -1,0 +1,163 @@
+using LANCommander.Launcher.Data;
+using LANCommander.Launcher.Data.Models;
+using LANCommander.Launcher.Models;
+using LANCommander.SDK.Enums;
+using LANCommander.SDK.Extensions;
+using LANCommander.SDK.Services;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace LANCommander.Launcher.Services
+{
+    /// <summary>
+    /// Lists every game the user has access to, with what's installed on this computer, for programs that
+    /// show the library outside the launcher.
+    /// </summary>
+    public class GameListingService(
+        ILogger<GameListingService> logger,
+        DatabaseContext dbContext,
+        AuthenticationService authenticationService,
+        IConnectionClient connectionClient,
+        DepotClient depotClient,
+        MediaClient mediaClient) : BaseService(logger)
+    {
+        public async Task<GameListing> GetAsync()
+        {
+            var userId = authenticationService.GetUserId();
+
+            var localGames = await dbContext.Games
+                .AsNoTracking()
+                .AsSplitQuery()
+                .Include(g => g.Media)
+                .Include(g => g.Libraries)
+                .ToListAsync();
+
+            return Build(localGames, userId, await GetDepotGamesAsync(), ToListingMedia);
+        }
+
+        private async Task<ICollection<SDK.Models.DepotGame>?> GetDepotGamesAsync()
+        {
+            if (!connectionClient.IsConnected())
+                return null;
+
+            try
+            {
+                return (await depotClient.GetAsync()).Games;
+            }
+            catch (Exception ex)
+            {
+                Logger?.LogWarning(ex, "Could not get the games from the server, listing the local library");
+                return null;
+            }
+        }
+
+        /// <param name="depotGames">
+        /// The games the server gives the user access to. Null or empty, which can be a failed request,
+        /// lists the local library.
+        /// </param>
+        internal static GameListing Build(
+            IEnumerable<Game> localGames,
+            Guid userId,
+            ICollection<SDK.Models.DepotGame>? depotGames,
+            Func<SDK.Models.Media, GameListingMedia> toMedia)
+        {
+            var online = depotGames is { Count: > 0 };
+            var local = localGames.ToDictionary(g => g.Id);
+            var items = new List<GameListingItem>();
+
+            foreach (var depotGame in depotGames ?? [])
+            {
+                if (!depotGame.ShowInLibrary)
+                    continue;
+
+                var item = local.TryGetValue(depotGame.Id, out var localGame)
+                    ? ToItem(localGame, toMedia)
+                    : new GameListingItem { Id = depotGame.Id };
+
+                item.Title = depotGame.Title;
+                item.SortTitle = GetSortTitle(depotGame.SortTitle, depotGame.Title);
+                item.InLibrary = depotGame.InLibrary;
+
+                // The server's cover may be newer than the one last synced
+                if (depotGame.Cover != null)
+                    item.Cover = toMedia(depotGame.Cover);
+
+                items.Add(item);
+            }
+
+            var listed = items.Select(i => i.Id).ToHashSet();
+
+            // With the server's list at hand, a game missing from it is one the user no longer has access
+            // to. What's already installed can still be played, as in the launcher.
+            items.AddRange(local.Values
+                .Where(g => g.ShowInLibrary
+                    && !listed.Contains(g.Id)
+                    && g.Libraries.Any(l => l.UserId == userId)
+                    && (!online || g.Installed))
+                .Select(g =>
+                {
+                    var item = ToItem(g, toMedia);
+
+                    item.InLibrary = true;
+
+                    return item;
+                }));
+
+            return new GameListing
+            {
+                Online = online,
+                Games = items.OrderByTitle(i => i.SortTitle).ToList(),
+            };
+        }
+
+        private static GameListingItem ToItem(Game game, Func<SDK.Models.Media, GameListingMedia> toMedia)
+        {
+            GameListingMedia? GetMedia(MediaType type)
+            {
+                var media = game.Media?
+                    .Where(m => m.Type == type)
+                    .OrderBy(m => m.SortOrder)
+                    .FirstOrDefault();
+
+                return media == null ? null : toMedia(new SDK.Models.Media
+                {
+                    Id = media.Id,
+                    FileId = media.FileId,
+                    Crc32 = media.Crc32,
+                    MimeType = media.MimeType,
+                    Type = media.Type,
+                });
+            }
+
+            return new GameListingItem
+            {
+                Id = game.Id,
+                Title = game.Title,
+                SortTitle = GetSortTitle(game.SortTitle, game.Title),
+                Installed = game.Installed,
+                UpdateAvailable = game.IsUpdateAvailable(),
+                Cover = GetMedia(MediaType.Cover),
+                Background = GetMedia(MediaType.Background),
+                Logo = GetMedia(MediaType.Logo),
+                Grid = GetMedia(MediaType.Grid),
+            };
+        }
+
+        private static string GetSortTitle(string? sortTitle, string title)
+            => String.IsNullOrWhiteSpace(sortTitle) ? title : sortTitle;
+
+        private GameListingMedia ToListingMedia(SDK.Models.Media media)
+        {
+            var path = mediaClient.GetLocalPath(media);
+
+            return new GameListingMedia
+            {
+                Id = media.Id,
+                Crc32 = media.Crc32,
+                MimeType = media.MimeType,
+                Path = File.Exists(path) ? path : null,
+                ThumbnailUrl = connectionClient.HasServerAddress() ? mediaClient.GetAbsoluteThumbnailUrl(media) : null,
+            };
+        }
+    }
+}
