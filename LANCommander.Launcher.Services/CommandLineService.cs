@@ -1,5 +1,7 @@
-﻿using CommandLine;
+﻿using System.Runtime.InteropServices;
+using CommandLine;
 using LANCommander.Launcher.Models;
+using LANCommander.SDK.Enums;
 using LANCommander.SDK.Helpers;
 using Microsoft.Extensions.Logging;
 using LANCommander.SDK;
@@ -195,23 +197,58 @@ namespace LANCommander.Launcher.Services
 
         private async Task Run(RunCommandLineOptions options)
         {
-            Logger.LogInformation($"Running game with ID {options.GameId}...");
+            Logger.LogInformation("Running game with ID {GameId}...", options.GameId);
 
             try
             {
-                /*var game = await gameService.GetAsync(options.GameId);
-                var manifest = await ManifestHelper.ReadAsync<SDK.Models.Manifest.Game>(game.InstallDirectory, game.Id);
-                var action = manifest.Actions.FirstOrDefault(a => a.Id == options.ActionId);
+                var game = await gameService.GetAsync(options.GameId);
+
+                if (game is not { Installed: true })
+                    throw new InvalidOperationException($"{game?.Title ?? "The game"} isn't installed");
+
+                var actions = (await gameClient.GetActionsAsync(game.InstallDirectory, game.Id))?.ToList() ?? [];
+
+                // An action that was asked for but doesn't exist isn't replaced with a different one
+                var action = options.ActionId != Guid.Empty
+                    ? actions.FirstOrDefault(a => a.Id == options.ActionId)
+                    : ActionTypes.SelectDefault(actions);
 
                 if (action == null)
-                    action = manifest.Actions.OrderBy(a => a.SortOrder).FirstOrDefault(a => a.Type == SDK.Enums.ActionType.Primary);
+                    throw new InvalidOperationException($"{game.Title} has no such action that can run on this computer");
 
-                await gameService.Run(game, action);*/
+                using var termination = StopGameOnTermination(game.Id);
+
+                await gameService.Run(game, action);
             }
             catch (Exception ex)
             {
                 Logger.LogError(ex, "Game could not run");
+
+                Environment.ExitCode = 1;
             }
+        }
+
+        /// <summary>
+        /// Steam ends a game by terminating the process it started, which is this one. Stopping the game
+        /// instead lets this process go on to upload the save and end the play session.
+        /// </summary>
+        private IDisposable? StopGameOnTermination(Guid gameId)
+        {
+            if (OperatingSystem.IsWindows())
+                return null;
+
+            return PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
+            {
+                // Before the game has started there is nothing to finish
+                if (!gameClient.IsRunning(gameId))
+                    return;
+
+                context.Cancel = true;
+
+                Logger.LogInformation("Asked to terminate, stopping game {GameId}", gameId);
+
+                _ = gameClient.Stop(gameId);
+            });
         }
 
         private async Task Sync(SyncCommandLineOptions options)
