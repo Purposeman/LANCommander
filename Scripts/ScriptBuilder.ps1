@@ -20,6 +20,7 @@ $ModuleTypes = [ordered]@{
     ExtractZip    = 'Packa upp zip i spelmappen'
     ServerArchive = 'Packa upp spel/modd från servern'
     CopyTo        = 'Kopiera fil/mapp till sökväg i Windows'
+    CopyFiles     = 'Kopiera filer inom spelmappen'
 }
 
 $Platforms = [ordered]@{
@@ -49,6 +50,7 @@ function New-BuilderModule([string]$Type = 'Program', [bool]$Once = $true) {
         Destination = ''
         Source      = ''
         Target      = '%USERPROFILE%\Documents\'
+        ToFolder    = ''
     }
 }
 
@@ -75,6 +77,7 @@ function Get-ModuleTitle($Module) {
         'ExtractZip'    { $what = $Module.File }
         'ServerArchive' { $what = $Module.GameId }
         'CopyTo'        { $what = "$($Module.Source) -> $($Module.Target)" }
+        'CopyFiles'     { $what = "$($Module.Source) -> $(if ($Module.ToFolder) { $Module.ToFolder } else { 'spelmappen' })" }
     }
 
     $title = "$($ModuleTypes[$Module.Type]): $what"
@@ -165,18 +168,31 @@ function Get-ModuleLines($Module) {
             '[IO.File]::WriteAllText($bat, ($lines -join "`r`n") + "`r`n")'
             "Invoke-InPrefix `$bat -ArgumentList $source, $target$once | Out-Null"
         }
-        { $_ -in 'ExtractZip', 'ServerArchive' } {
+        { $_ -in 'ExtractZip', 'ServerArchive', 'CopyFiles' } {
             if ($Module.Type -eq 'ExtractZip') {
-                $extract = "Expand-Archive -Path (Join-Path `$InstallDirectory $(ConvertTo-Quoted (ConvertTo-PortablePath $Module.File))) -DestinationPath $target -Force"
+                $extract = @("Expand-Archive -Path (Join-Path `$InstallDirectory $(ConvertTo-Quoted (ConvertTo-PortablePath $Module.File))) -DestinationPath $target -Force")
+            }
+            elseif ($Module.Type -eq 'ServerArchive') {
+                $extract = @("Expand-LatestArchive -GameId $(ConvertTo-Quoted $Module.GameId.Trim()) -DestinationPath $target | Out-Null")
             }
             else {
-                $extract = "Expand-LatestArchive -GameId $(ConvertTo-Quoted $Module.GameId.Trim()) -DestinationPath $target | Out-Null"
+                # En mapp kopieras med sitt innehåll, en fil eller ett mönster som *.dll som den är
+                $toFolder = ConvertTo-PortablePath $Module.ToFolder
+                $to = if ($toFolder) { "(Join-Path `$InstallDirectory $(ConvertTo-Quoted $toFolder))" } else { '$InstallDirectory' }
+
+                $extract = @(
+                    "`$from = Join-Path `$InstallDirectory $(ConvertTo-Quoted (ConvertTo-PortablePath $Module.Source))"
+                    "`$to = $to"
+                    'New-Item -ItemType Directory -Force -Path $to | Out-Null'
+                    'if (Test-Path -LiteralPath $from -PathType Container) { $from = Join-Path $from ''*'' }'
+                    'Copy-Item -Path $from -Destination $to -Recurse -Force'
+                )
             }
 
             if ($Module.Once) {
                 "`$done = Join-Path `$InstallDirectory $done"
                 'if (-not (Test-Path $done)) {'
-                "    $extract"
+                $extract | ForEach-Object { "    $_" }
                 '    New-Item -ItemType File -Force -Path $done | Out-Null'
                 '}'
             }
@@ -325,8 +341,9 @@ $fieldSpecs = @(
     @{ Name = 'Value';       Label = 'Värde:';             Types = 'RegValue' }
     @{ Name = 'GameId';      Label = 'ID på servern:';     Types = 'ServerArchive' }
     @{ Name = 'Destination'; Label = 'Packa upp till:';    Types = 'ExtractZip', 'ServerArchive' }
-    @{ Name = 'Source';      Label = 'Fil eller mapp:';    Types = 'CopyTo' }
+    @{ Name = 'Source';      Label = 'Fil eller mapp:';    Types = 'CopyTo', 'CopyFiles' }
     @{ Name = 'Target';      Label = 'Till mappen:';       Types = 'CopyTo' }
+    @{ Name = 'ToFolder';    Label = 'Till mappen:';       Types = 'CopyFiles' }
 )
 
 $fields = @{}
@@ -356,6 +373,7 @@ $typeHelps = @{
     ExtractZip    = "Packar upp en .zip som finns i spelmappen, t.ex. pod-proton.zip. Tomt ""Packa upp till"" = spelmappen. Befintliga filer skrivs över."
     ServerArchive = "Hämtar och packar upp senaste arkivet för ett spel eller en modd på servern. ID:t är GUID:en i adressen när du öppnar den på servern."
     CopyTo        = "Kopierar en fil eller innehållet i en mapp i spelmappen (t.ex. mydocs från modden) till en mapp i Windows, t.ex. %USERPROFILE%\Documents\My Games\XIII, %APPDATA%\Spel eller %SystemRoot%\SysWOW64. På Linux hamnar det i spelets prefix, som skapas om det saknas. Befintliga filer skrivs över: låt ""en gång"" vara ikryssat om spelet sparar där. Mappar under C:\Windows och Program Files kräver administratör på Windows. Undvik å, ä och ö."
+    CopyFiles     = "Kopierar filer från en mapp i spelmappen till en annan, t.ex. indeo/IR41_32.DLL eller indeo/*.dll till system. En mapp kopieras med allt innehåll. Tomt ""Till mappen"" = spelmappen, som skapas om den saknas. Befintliga filer skrivs över. På Linux måste stora och små bokstäver stämma med filerna."
 }
 
 # Skriptet
