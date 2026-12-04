@@ -115,6 +115,16 @@
                             </Border.Background>
                         </Border>
 
+                        <!-- Installed: a green check in the top left corner -->
+                        <Border Background="{DynamicResource SuccessBrush}" CornerRadius="10"
+                                HorizontalAlignment="Left" VerticalAlignment="Top"
+                                Width="20" Height="20"
+                                Margin="8"
+                                IsVisible="{Binding IsInstalled}">
+                            <Icon Type="Bold" Value="Check" Width="11" Height="11" Foreground="White"
+                                  VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Border>
+
                         <Border Background="#C7000000" CornerRadius="{DynamicResource RadiusMedium}"
                                 HorizontalAlignment="Right" VerticalAlignment="Top"
                                 Width="20" Height="20"
