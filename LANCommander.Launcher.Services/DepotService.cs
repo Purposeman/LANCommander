@@ -20,12 +20,15 @@ namespace LANCommander.Launcher.Services
         public event OnItemsFilteredHandler OnItemsFiltered;
 
         private DepotClient _depotClient;
+        private CollectionAccessService _collectionAccessService;
 
         public DepotService(
             DepotClient depotClient,
+            CollectionAccessService collectionAccessService,
             ILogger<DepotService> logger) : base(logger)
         {
             _depotClient = depotClient;
+            _collectionAccessService = collectionAccessService;
             Filter.OnChanged += Filter_OnChanged;
         }
 
@@ -52,6 +55,26 @@ namespace LANCommander.Launcher.Services
             }
         }
 
+        /// <summary>
+        /// The depot names every collection a game is in, also the ones the user's roles don't give access to
+        /// </summary>
+        internal static void HideCollections(SDK.Models.DepotResults results, ISet<string>? visibleCollections)
+        {
+            if (results == null || visibleCollections == null)
+                return;
+
+            if (results.Collections != null)
+                results.Collections = results.Collections
+                    .Where(c => CollectionAccessService.IsVisible(c.Name, visibleCollections))
+                    .ToList();
+
+            foreach (var game in results.Games ?? [])
+                if (game.Collections != null)
+                    game.Collections = game.Collections
+                        .Where(c => CollectionAccessService.IsVisible(c.Name, visibleCollections))
+                        .ToList();
+        }
+
         public int GetItemCount()
         {
             return Items.Count;
@@ -64,6 +87,8 @@ namespace LANCommander.Launcher.Services
             using (var op = Logger.BeginDebugOperation("Loading depot items from host"))
             {
                 var results = await _depotClient.GetAsync();
+
+                HideCollections(results, await _collectionAccessService.GetVisibleCollectionNamesAsync());
 
                 Filter.Populate(results);
 

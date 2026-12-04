@@ -18,7 +18,8 @@ namespace LANCommander.Launcher.Services
         PlaySessionClient playSessionClient,
         DatabaseContext dbContext,
         GameService gameService,
-        AuthenticationService authenticationService) : BaseService(logger)
+        AuthenticationService authenticationService,
+        CollectionAccessService collectionAccessService) : BaseService(logger)
     {
         private const int MaxConcurrentManifestFetches = 8;
 
@@ -38,6 +39,7 @@ namespace LANCommander.Launcher.Services
         public async Task ImportLibraryAsync()
         {
             var remoteLibrary = await libraryClient.GetAsync();
+            var visibleCollections = await collectionAccessService.GetVisibleCollectionNamesAsync();
 
             Logger?.LogInformation("Starting library import");
 
@@ -77,6 +79,8 @@ namespace LANCommander.Launcher.Services
                 {
                     var manifest = await gameClient.GetManifestAsync(game.Id);
 
+                    HideCollections(manifest, visibleCollections);
+
                     lock (addLock)
                     {
                         importContext.AddAsync(manifest).GetAwaiter().GetResult();
@@ -98,6 +102,9 @@ namespace LANCommander.Launcher.Services
             await importContext.DownloadPendingMediaAsync();
             await importContext.ReconcileMediaAsync();
 
+            // Games imported before the restriction was turned on still name the collections it hides
+            await HideCollectionsAsync(visibleCollections);
+
             // Make the local library membership match the remote library exactly
             await ReconcileLibraryMembershipAsync(remoteLibrary.Select(g => g.Id).ToList());
 
@@ -117,6 +124,40 @@ namespace LANCommander.Launcher.Services
             => !importedOnMap.TryGetValue(game.Id, out var importedOn)
                || game.UpdatedOn > importedOn
                || missingLatestVersionId.Contains(game.Id);
+
+        /// <summary>Leaves the collections the user may not see out of a game's manifest</summary>
+        internal static void HideCollections(SDK.Models.Manifest.Game manifest, ISet<string>? visibleCollections)
+        {
+            if (manifest?.Collections == null || visibleCollections == null)
+                return;
+
+            manifest.Collections = manifest.Collections
+                .Where(c => CollectionAccessService.IsVisible(c.Name, visibleCollections))
+                .ToList();
+        }
+
+        /// <summary>Takes the local games out of the collections the user may not see</summary>
+        internal async Task HideCollectionsAsync(ISet<string>? visibleCollections)
+        {
+            if (visibleCollections == null)
+                return;
+
+            var games = await dbContext.Games
+                .Include(g => g.Collections)
+                .Where(g => g.Collections.Any(c => !visibleCollections.Contains(c.Name)))
+                .ToListAsync();
+
+            foreach (var game in games)
+                foreach (var collection in game.Collections.Where(c => !CollectionAccessService.IsVisible(c.Name, visibleCollections)).ToList())
+                    game.Collections.Remove(collection);
+
+            if (games.Count == 0)
+                return;
+
+            await dbContext.SaveChangesAsync();
+
+            Logger?.LogInformation("Took {Count} game(s) out of collections the user may not see", games.Count);
+        }
 
         internal async Task ReconcileLibraryMembershipAsync(IReadOnlyCollection<Guid> remoteGameIds)
         {
@@ -188,6 +229,8 @@ namespace LANCommander.Launcher.Services
             var importContext = importContextFactory.Create();
 
             var manifest = await gameClient.GetManifestAsync(gameId);
+
+            HideCollections(manifest, await collectionAccessService.GetVisibleCollectionNamesAsync());
 
             await importContext.AddAsync(manifest);
             await importContext.ImportQueueAsync();

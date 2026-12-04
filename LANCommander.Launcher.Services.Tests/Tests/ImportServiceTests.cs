@@ -58,7 +58,8 @@ public class ImportServiceTests
             playSessionClient: null!,
             dbContext: context,
             gameService: null!,
-            authenticationService: CreateAuthService(userId));
+            authenticationService: CreateAuthService(userId),
+            collectionAccessService: null!);
 
     private static async Task SeedLibraryAsync(DatabaseContext context, Guid userId, params Game[] games)
     {

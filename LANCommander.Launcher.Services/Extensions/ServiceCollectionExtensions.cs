@@ -85,6 +85,7 @@ namespace LANCommander.Launcher.Services.Extensions
 
             services.AddSingleton<ImportManagerService>();
             services.AddScoped<CollectionService>();
+            services.AddScoped<CollectionAccessService>();
             services.AddScoped<CommandLineService>();
             services.AddScoped<CompanyService>();
             services.AddScoped<InstallService>();
