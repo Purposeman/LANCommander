@@ -1,4 +1,5 @@
 import { ArtworkKind, Game, getArtwork, getSettings, getShortcuts, setShortcut, Shortcut } from "./backend";
+import { addToCollection, removeFromCollection } from "./collection";
 import { apps, shortcutExists, waitForSteam } from "./steam";
 
 // Steam's number for each kind of image
@@ -48,6 +49,10 @@ async function sync(games: Game[]) {
       console.error(`[LANCommander] Could not update the Steam shortcut of ${game.title}`, e);
     }
   }
+
+  await addToCollection(
+    games.filter((game) => game.installed && shortcuts[game.id]).map((game) => shortcuts[game.id].appId),
+  );
 }
 
 async function ensureShortcut(game: Game, runScript: string) {
@@ -60,8 +65,10 @@ async function ensureShortcut(game: Game, runScript: string) {
     shortcut = { appId, artwork: {} };
     await save(game.id, shortcut);
 
-    // Steam needs a moment before a new shortcut takes changes
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    // Steam needs a moment before a new shortcut takes changes, and more before it's in the library
+    for (let i = 0; i < 10 && (i === 0 || !shortcutExists(appId)); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
 
     apps().SetShortcutName(appId, game.title);
     apps().SetShortcutLaunchOptions(appId, game.id);
@@ -86,7 +93,12 @@ async function ensureShortcut(game: Game, runScript: string) {
 }
 
 async function removeShortcut(gameId: string) {
-  if (shortcutExists(shortcuts[gameId].appId)) apps().RemoveShortcut(shortcuts[gameId].appId);
+  const { appId } = shortcuts[gameId];
+
+  if (shortcutExists(appId)) {
+    removeFromCollection(appId);
+    apps().RemoveShortcut(appId);
+  }
 
   await setShortcut(gameId, null);
   delete shortcuts[gameId];
