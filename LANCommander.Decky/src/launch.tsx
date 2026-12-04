@@ -37,7 +37,7 @@ function ActionDialog({
   );
 }
 
-async function start(game: Game, appId: number, action: GameAction) {
+export async function play(game: Game, appId: number, action: GameAction) {
   try {
     await chooseAction(game.id, action.id);
 
@@ -67,7 +67,7 @@ export function askForActionOnLaunch(): () => void {
     if (!game || game.actions.length < 2) return;
 
     apps().CancelGameAction(gameActionId);
-    showModal(<ActionDialog game={game} onChoose={(action) => start(game, appId, action)} />);
+    showModal(<ActionDialog game={game} onChoose={(action) => play(game, appId, action)} />);
   });
 
   return () => registration.unregister();

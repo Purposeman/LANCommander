@@ -2,6 +2,7 @@ import { routerHook } from "@decky/api";
 import { findInReactTree } from "@decky/ui";
 import { ReactElement } from "react";
 import { GameCount, LibraryTab } from "./LibraryTab";
+import { tabActions } from "./menus";
 
 const TAB_ID = "LANCommander";
 const MEMO = Symbol.for("react.memo");
@@ -9,13 +10,13 @@ const MEMO = Symbol.for("react.memo");
 // Steam draws the tabs two components below the route. More leaves room for it to change.
 const MAX_DEPTH = 5;
 
-const tab = {
+const tab = () => ({
   id: TAB_ID,
   title: "LANCommander",
   content: <LibraryTab />,
-  footer: {},
+  footer: tabActions(),
   renderTabAddon: () => <GameCount />,
-};
+});
 
 /**
  * Adds a tab to Steam's library. Its tabs are made inside components that can't be reached from the
@@ -63,7 +64,7 @@ export function addLibraryTab(): () => void {
         if (!tabs.props.tabs.some((t: any) => t.id === TAB_ID)) {
           tabs.props = {
             ...tabs.props,
-            tabs: [...tabs.props.tabs, tab],
+            tabs: [...tabs.props.tabs, tab()],
             // Steam falls back to its first tab for one it doesn't know
             activeTab: props?.tab === TAB_ID ? TAB_ID : tabs.props.activeTab,
           };
