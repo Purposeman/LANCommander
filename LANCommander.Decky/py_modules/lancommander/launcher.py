@@ -1,0 +1,136 @@
+"""Finds the LANCommander launcher and runs its commands."""
+
+import asyncio
+import json
+import os
+from pathlib import Path
+
+DATABASE = "LANCommander.db"
+
+# Set by Decky (PyInstaller) and Steam for their own libraries, which other programs can't use
+FOREIGN_VARIABLES = ("LD_LIBRARY_PATH", "LD_PRELOAD")
+
+RUN_SCRIPT = """#!/bin/bash
+# Written by the LANCommander Decky plugin. Starts the game whose id is given.
+
+# Steam's own libraries, which the launcher can't use
+unset {foreign}
+
+export LANCOMMANDER_DATA_DIR={data_dir}
+
+arguments=(Run --GameId "$1")
+
+# The way to play that was chosen in the plugin, for this start only
+choice={choices}/"$1"
+
+if [ -f "$choice" ]; then
+    arguments+=(--ActionId "$(cat "$choice")")
+    rm -f "$choice"
+fi
+
+exec {launcher} "${{arguments[@]}}"
+"""
+
+
+class LauncherError(Exception):
+    """A message for the user"""
+
+
+def quote(text: str) -> str:
+    """For the shell. Decky's Python doesn't come with shlex."""
+    return "'" + text.replace("'", "'\\''") + "'"
+
+
+def find_launcher(home: Path) -> Path | None:
+    """The most recently installed launcher in ~/Applications, as an AppImage or a folder"""
+    applications = home / "Applications"
+    candidates = [
+        *applications.glob("LANCommander*.AppImage"),
+        *applications.glob("LANCommander*/LANCommander.Launcher"),
+    ]
+    candidates = [c for c in candidates if c.is_file() and os.access(c, os.X_OK)]
+
+    return max(candidates, key=lambda c: c.stat().st_mtime, default=None)
+
+
+def find_data_dir(launcher: Path | None, home: Path) -> Path | None:
+    """
+    The launcher keeps its data in "Data" under the directory it's started from, usually its own or
+    the one above, or else under ~/.local/share.
+    """
+    candidates = []
+
+    if launcher:
+        candidates += [launcher.parent / "Data", launcher.parent.parent / "Data"]
+
+    candidates += [home / "Data", *sorted((home / ".local/share").glob("LANCommander*/**/Data"))]
+
+    return next((c for c in candidates if (c / DATABASE).is_file()), None)
+
+
+def clean_environment(environment: dict[str, str], home: Path, data_dir: Path) -> dict[str, str]:
+    result = {k: v for k, v in environment.items() if k not in FOREIGN_VARIABLES}
+    result["HOME"] = str(home)
+    result["LANCOMMANDER_DATA_DIR"] = str(data_dir)
+
+    return result
+
+
+def write_run_script(path: Path, choices: Path, launcher: Path, data_dir: Path) -> None:
+    """
+    The script the Steam shortcuts start. It stays at the same path when the launcher is moved or
+    updated, so the shortcuts never change.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(
+        RUN_SCRIPT.format(
+            foreign=" ".join(FOREIGN_VARIABLES),
+            data_dir=quote(str(data_dir)),
+            choices=quote(str(choices)),
+            launcher=quote(str(launcher)),
+        )
+    )
+    temporary.chmod(0o755)
+    temporary.replace(path)
+
+
+async def list_games(launcher: Path, home: Path, data_dir: Path, output: Path, timeout: float = 120) -> dict:
+    """Runs the launcher's List command and returns what it wrote"""
+    output.parent.mkdir(parents=True, exist_ok=True)
+
+    fresh = output.with_suffix(".new")
+    fresh.unlink(missing_ok=True)
+
+    try:
+        process = await asyncio.create_subprocess_exec(
+            str(launcher), "List", "--Output", str(fresh),
+            env=clean_environment(dict(os.environ), home, data_dir),
+            cwd=data_dir.parent,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+    except OSError as error:
+        raise LauncherError(f"Could not start the launcher: {error.strerror}") from error
+
+    try:
+        code = await asyncio.wait_for(process.wait(), timeout)
+    except asyncio.TimeoutError:
+        process.kill()
+        await process.wait()
+        raise LauncherError("The launcher took too long to list the games") from None
+
+    # A launcher without the command exits normally, having written nothing
+    if not fresh.is_file():
+        raise LauncherError(
+            "The launcher could not list the games. See its log."
+            if code
+            else "This launcher is too old for the plugin. Install one with the List command."
+        )
+
+    listing = json.loads(fresh.read_text())
+    fresh.replace(output)
+
+    return listing

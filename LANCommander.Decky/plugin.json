@@ -1,0 +1,11 @@
+{
+  "name": "LANCommander",
+  "author": "Kaktus",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": ["library", "games"],
+    "description": "Your LANCommander games in the Steam library",
+    "image": ""
+  }
+}
