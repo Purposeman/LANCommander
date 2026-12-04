@@ -30,6 +30,7 @@
                     <MultiBinding Converter="{x:Static BoolConverters.And}">
                         <Binding Path="HasRecentlyPlayed" />
                         <Binding Path="!IsCollectionFiltered" />
+                        <Binding Path="!ShowInstalledOnly" />
                     </MultiBinding>
                 </CarouselControl.IsVisible>
                 <CarouselControl.ItemTemplate>
@@ -53,6 +54,7 @@
                     <MultiBinding Converter="{x:Static BoolConverters.And}">
                         <Binding Path="HasCollections" />
                         <Binding Path="!IsCollectionFiltered" />
+                        <Binding Path="!ShowInstalledOnly" />
                     </MultiBinding>
                 </CarouselControl.IsVisible>
                 <CarouselControl.ItemTemplate>
@@ -85,7 +87,7 @@
                             <Icon Type="Regular" Value="X" Width="14" Height="14" />
                         </Button>
                         <StackPanel Orientation="Horizontal" Spacing="10">
-                            <TextBlock Text="All Games" Classes="Section" VerticalAlignment="Center"
+                            <TextBlock Text="{Binding AllGamesHeading}" Classes="Section" VerticalAlignment="Center"
                                        IsVisible="{Binding !IsCollectionFiltered}" />
                             <TextBlock Text="{Binding FilteredCollectionName}" Classes="Section" VerticalAlignment="Center"
                                        IsVisible="{Binding IsCollectionFiltered}" />

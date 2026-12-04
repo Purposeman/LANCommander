@@ -13,7 +13,15 @@
 
             <StackPanel DockPanel.Dock="Top" Margin="8,4,8,0" Spacing="2">
                 <Button Classes="RailNav"
-                        Classes.active="{Binding ActivePage, ElementName=Root, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Library}"
+                        Classes.active="{Binding $parent[views:ShellView].((vm:ShellViewModel)DataContext).IsInstalledPage}"
+                        Command="{Binding $parent[views:ShellView].((vm:ShellViewModel)DataContext).ShowInstalledCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Icon Type="Regular" Value="HardDrives" Width="16" Height="16" VerticalAlignment="Center" />
+                        <TextBlock Text="Installed" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Classes="RailNav"
+                        Classes.active="{Binding $parent[views:ShellView].((vm:ShellViewModel)DataContext).IsLibraryPage}"
                         Command="{Binding $parent[views:ShellView].((vm:ShellViewModel)DataContext).ShowLibraryCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <Icon Type="Regular" Value="Books" Width="16" Height="16" VerticalAlignment="Center" />

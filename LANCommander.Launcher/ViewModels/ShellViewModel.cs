@@ -46,7 +46,7 @@ public partial class ShellViewModel : ViewModelBase
         DepotViewModel _         => "Depot",
         DepotBrowseViewModel db  => db.BrowseTitle,
         GamesListViewModel _     => "Depot",
-        LibraryViewModel _       => "My Library",
+        LibraryViewModel lib     => lib.ShowInstalledOnly ? "Installed" : "My Library",
         DepotGameDetailViewModel gd => !string.IsNullOrEmpty(gd.Title) ? gd.Title : string.Empty,
         GameDetailViewModel gd   => !string.IsNullOrEmpty(gd.Title) ? gd.Title : string.Empty,
         SettingsViewModel _      => "Settings",
@@ -68,12 +68,18 @@ public partial class ShellViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(IsLibraryRail))]
     [NotifyPropertyChangedFor(nameof(IsDepotRail))]
     [NotifyPropertyChangedFor(nameof(IsDepotBrowseRail))]
+    [NotifyPropertyChangedFor(nameof(IsInstalledPage))]
+    [NotifyPropertyChangedFor(nameof(IsLibraryPage))]
     private ShellRail _rail;
 
     public bool IsRailVisible     => Rail != ShellRail.None;
     public bool IsLibraryRail     => Rail == ShellRail.Library;
     public bool IsDepotRail       => Rail == ShellRail.Depot;
     public bool IsDepotBrowseRail => Rail == ShellRail.DepotBrowse;
+
+    /// <summary>The library with only the installed games: the rail's "Installed" entry</summary>
+    public bool IsInstalledPage => IsLibraryRail && LibraryViewModel?.ShowInstalledOnly == true;
+    public bool IsLibraryPage   => IsLibraryRail && LibraryViewModel?.ShowInstalledOnly != true;
 
     /// <summary>
     /// The rail for <paramref name="view"/>. Game details keep the rail of the page they were opened
@@ -138,6 +144,16 @@ public partial class ShellViewModel : ViewModelBase
             OnPropertyChanged(nameof(ContentViewTitle));
         else if (e.PropertyName == nameof(GameDetailViewModel.FromLibrary))
             Rail = ResolveRail(ContentView);
+    }
+
+    private void OnLibraryPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LibraryViewModel.ShowInstalledOnly))
+        {
+            OnPropertyChanged(nameof(IsInstalledPage));
+            OnPropertyChanged(nameof(IsLibraryPage));
+            OnPropertyChanged(nameof(ContentViewTitle));
+        }
     }
 
     private void OnDepotBrowsePropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -413,6 +429,7 @@ public partial class ShellViewModel : ViewModelBase
 
         GamesListViewModel.GameSelected  += OnGameSelected;
         LibraryViewModel.GameSelected    += OnGameSelected;
+        LibraryViewModel.PropertyChanged += OnLibraryPropertyChanged;
 
         DepotGameDetailViewModel.LibraryChanged   += OnLibraryChanged;
         DepotGameDetailViewModel.InstallRequested += OnInstallRequested;
@@ -729,6 +746,16 @@ public partial class ShellViewModel : ViewModelBase
     private void ShowLibrary()
     {
         IsDepotActive = false;
+        LibraryViewModel.ShowInstalledOnly = false;
+        _navigationService.NavigateTo(LibraryViewModel, clearHistory: true);
+    }
+
+    /// <summary>The library with only the installed games</summary>
+    [RelayCommand]
+    private void ShowInstalled()
+    {
+        IsDepotActive = false;
+        LibraryViewModel.ShowInstalledOnly = true;
         _navigationService.NavigateTo(LibraryViewModel, clearHistory: true);
     }
 

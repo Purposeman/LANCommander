@@ -21,7 +21,23 @@ public partial class LibraryViewModel : GamesCollectionViewModel
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<LibraryViewModel> _logger;
 
-    public override string ViewTitle => "My Library";
+    public override string ViewTitle => ShowInstalledOnly ? "Installed" : "My Library";
+
+    /// <summary>Headings that say whether only the installed games are shown</summary>
+    public string RailKicker => ShowInstalledOnly ? "INSTALLED" : "ALL TITLES";
+    public string AllGamesHeading => ShowInstalledOnly ? "Installed" : "All Games";
+
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+
+        if (e.PropertyName == nameof(ShowInstalledOnly))
+        {
+            OnPropertyChanged(nameof(ViewTitle));
+            OnPropertyChanged(nameof(RailKicker));
+            OnPropertyChanged(nameof(AllGamesHeading));
+        }
+    }
     public override bool ShowInLibraryFilter => false;
     public override bool ShowInstalledFilter => true;
     public override bool IsLibraryContext => true;
