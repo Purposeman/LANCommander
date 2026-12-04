@@ -16,7 +16,7 @@
                         Classes.active="{Binding $parent[views:ShellView].((vm:ShellViewModel)DataContext).IsInstalledPage}"
                         Command="{Binding $parent[views:ShellView].((vm:ShellViewModel)DataContext).ShowInstalledCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="10">
-                        <Icon Type="Regular" Value="HardDrives" Width="16" Height="16" VerticalAlignment="Center" />
+                        <Icon Type="Regular" Value="CheckCircle" Width="16" Height="16" VerticalAlignment="Center" />
                         <TextBlock Text="Installed" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
