@@ -102,6 +102,26 @@ namespace LANCommander.Launcher.Models
         public string Output { get; set; }
     }
 
+    [Verb("Saves", HelpText = "Write the user's saves of a game on the server to a JSON file")]
+    public class SavesCommandLineOptions
+    {
+        [Option("GameId", HelpText = "The GUID of the game", Required = true)]
+        public Guid GameId { get; set; }
+
+        [Option("Output", HelpText = "The path of the JSON file to write", Required = true)]
+        public string Output { get; set; }
+    }
+
+    [Verb("RestoreSave", HelpText = "Replace the save of an installed game with one from the server, backing up the one there")]
+    public class RestoreSaveCommandLineOptions
+    {
+        [Option("GameId", HelpText = "The GUID of the game", Required = true)]
+        public Guid GameId { get; set; }
+
+        [Option("SaveId", HelpText = "The GUID of the save", Required = true)]
+        public Guid SaveId { get; set; }
+    }
+
     [Verb("Import", HelpText = "Upload and import a game/redistributable/server to the server (Admin Only)")]
     public class ImportCommandLineOptions
     {

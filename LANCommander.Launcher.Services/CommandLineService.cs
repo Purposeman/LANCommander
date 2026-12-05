@@ -23,6 +23,7 @@ namespace LANCommander.Launcher.Services
         AuthenticationClient authenticationClient,
         ScriptClient scriptClient,
         GameClient gameClient,
+        SaveClient saveClient,
         RedistributableClient redistributableClient,
         ServerClient serverClient,
         IConnectionClient connectionClient,
@@ -42,6 +43,8 @@ namespace LANCommander.Launcher.Services
                     SyncCommandLineOptions,
                     ListCommandLineOptions,
                     DetailsCommandLineOptions,
+                    SavesCommandLineOptions,
+                    RestoreSaveCommandLineOptions,
                     ImportCommandLineOptions,
                     ExportCommandLineOptions,
                     UploadCommandLineOptions,
@@ -57,6 +60,8 @@ namespace LANCommander.Launcher.Services
             await result.WithParsedAsync<SyncCommandLineOptions>(Sync);
             await result.WithParsedAsync<ListCommandLineOptions>(List);
             await result.WithParsedAsync<DetailsCommandLineOptions>(Details);
+            await result.WithParsedAsync<SavesCommandLineOptions>(Saves);
+            await result.WithParsedAsync<RestoreSaveCommandLineOptions>(RestoreSave);
             await result.WithParsedAsync<ImportCommandLineOptions>(Import);
             await result.WithParsedAsync<ExportCommandLineOptions>(Export);
             await result.WithParsedAsync<UploadCommandLineOptions>(Upload);
@@ -452,6 +457,61 @@ namespace LANCommander.Launcher.Services
             catch (Exception ex)
             {
                 Logger.LogError(ex, "Could not get the details of game {GameId}", options.GameId);
+
+                Environment.ExitCode = 1;
+            }
+        }
+
+        private async Task Saves(SavesCommandLineOptions options)
+        {
+            try
+            {
+                var saves = (await saveClient.GetAsync(options.GameId) ?? [])
+                    .OrderByDescending(s => s.CreatedOn)
+                    .Select(s => new GameListingSave { Id = s.Id, CreatedOn = SaveClient.AsUtc(s.CreatedOn), Size = s.Size })
+                    .ToList();
+
+                var temporaryPath = $"{options.Output}.{Guid.NewGuid():N}.tmp";
+
+                await File.WriteAllTextAsync(temporaryPath, JsonSerializer.Serialize(saves, JsonSerializerOptions.Web));
+
+                File.Move(temporaryPath, options.Output, true);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Could not list the saves of game {GameId}", options.GameId);
+
+                Environment.ExitCode = 1;
+            }
+        }
+
+        private async Task RestoreSave(RestoreSaveCommandLineOptions options)
+        {
+            try
+            {
+                var game = await gameService.GetAsync(options.GameId);
+
+                if (game is not { Installed: true } || String.IsNullOrWhiteSpace(game.InstallDirectory))
+                    throw new InvalidOperationException($"{game?.Title ?? "The game"} isn't installed");
+
+                var save = (await saveClient.GetAsync(options.GameId))?.FirstOrDefault(s => s.Id == options.SaveId)
+                    ?? throw new InvalidOperationException($"There is no save with ID {options.SaveId}");
+
+                var manifest = await ManifestHelper.ReadAsync<SDK.Models.Manifest.Game>(game.InstallDirectory, game.Id)
+                    ?? throw new InvalidOperationException($"{game.Title} has no manifest");
+
+                // The save there is kept, as the one chosen replaces it
+                if (saveClient.GetNewestLocalSaveFileTime(game.InstallDirectory, manifest) != null)
+                    await saveClient.BackUpLocalSaveAsync(game.InstallDirectory, manifest);
+
+                if (!await saveClient.DownloadSaveAsync(game.InstallDirectory, game.Id, save))
+                    throw new InvalidOperationException("The save could not be restored");
+
+                Logger.LogInformation("Restored save {SaveId} of {Title}", save.Id, game.Title);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Could not restore save {SaveId} of game {GameId}", options.SaveId, options.GameId);
 
                 Environment.ExitCode = 1;
             }
