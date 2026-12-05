@@ -1,11 +1,13 @@
 import asyncio
 import json
+import os
 import uuid
 from pathlib import Path
 
 import decky
 
 from lancommander import images, launcher
+from lancommander.installer import Installer
 
 HOME = Path(decky.DECKY_USER_HOME)
 SETTINGS = Path(decky.DECKY_PLUGIN_SETTINGS_DIR) / "settings.json"
@@ -14,6 +16,7 @@ LISTING = RUNTIME / "games.json"
 IMAGES = RUNTIME / "images"
 CHOICES = RUNTIME / "choices"
 RUN_SCRIPT = RUNTIME / "run-game.sh"
+INSTALLS = RUNTIME / "installs"
 
 
 def read_json(path: Path) -> dict | None:
@@ -28,8 +31,12 @@ class Plugin:
         self.settings = {"launcher": None, "dataDir": None, "shortcuts": {}, **(read_json(SETTINGS) or {})}
         self.listing = read_json(LISTING)
         self.refreshing = asyncio.Lock()
+        self.installer = Installer(INSTALLS, self._install_paths, self._installs_changed, self._install_finished)
 
         self._write_run_script()
+
+    async def _unload(self):
+        await self.installer.stop()
 
     def _paths(self) -> tuple[Path | None, Path | None]:
         """The launcher and its data directory, as chosen by the user or else found"""
@@ -39,6 +46,20 @@ class Plugin:
         data_dir = Path(chosen_data_dir) if chosen_data_dir else launcher.find_data_dir(found_launcher, HOME)
 
         return found_launcher, data_dir
+
+    def _install_paths(self) -> tuple[Path | None, Path, Path | None]:
+        found_launcher, data_dir = self._paths()
+
+        return found_launcher, HOME, data_dir
+
+    async def _installs_changed(self, state: dict) -> None:
+        await decky.emit("installs", state)
+
+    async def _install_finished(self, item: dict, installed: bool, error: str | None) -> None:
+        if error:
+            decky.logger.error("Could not install %s: %s", item["title"], error)
+
+        await decky.emit("install_finished", item, installed, error)
 
     def _write_run_script(self) -> None:
         found_launcher, data_dir = self._paths()
@@ -53,8 +74,11 @@ class Plugin:
         temporary.write_text(json.dumps(self.settings, indent=2))
         temporary.replace(SETTINGS)
 
+    def _game(self, game_id: str) -> dict | None:
+        return next((g for g in (self.listing or {}).get("games", []) if g["id"] == game_id), None)
+
     def _media(self, game_id: str, kind: str) -> dict | None:
-        game = next((g for g in (self.listing or {}).get("games", []) if g["id"] == game_id), None)
+        game = self._game(game_id)
 
         return game.get(kind) if game and kind in images.KINDS else None
 
@@ -131,3 +155,34 @@ class Plugin:
 
         CHOICES.mkdir(parents=True, exist_ok=True)
         (CHOICES / game_id).write_text(action_id)
+
+    async def get_install_directories(self) -> list[dict]:
+        """The folders set in the launcher, with the space left in each, or none if it isn't there"""
+        directories = []
+
+        for directory in (self.listing or {}).get("installDirectories", []):
+            try:
+                # Decky's Python may lack shutil, as it lacks shlex
+                usage = os.statvfs(directory) if Path(directory).is_dir() else None
+                free = usage.f_bavail * usage.f_frsize if usage else None
+            except OSError:
+                free = None
+
+            directories.append({"path": directory, "free": free})
+
+        return directories
+
+    async def get_installs(self) -> dict:
+        return self.installer.state()
+
+    async def install_game(self, game_id: str, directory: str) -> None:
+        game_id = str(uuid.UUID(game_id))
+        game = self._game(game_id)
+
+        if not game:
+            raise ValueError("No such game")
+
+        await self.installer.add(game_id, game["title"], directory)
+
+    async def cancel_install(self, game_id: str) -> None:
+        await self.installer.cancel(str(uuid.UUID(game_id)))

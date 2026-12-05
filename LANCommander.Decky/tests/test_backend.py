@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "py_modules"))
 
 from lancommander import images, launcher  # noqa: E402
+from lancommander.installer import Installer  # noqa: E402
 
 GAME = "11111111-1111-1111-1111-111111111111"
 PNG = b"\x89PNG\r\n\x1a\n"
@@ -86,6 +87,81 @@ class BackendTests(unittest.TestCase):
         self.assertIsNone(images.encode(b"GIF89a"))
         self.assertIsNone(images.encode(None))
 
+
+
+# Writes its progress as the launcher does, then ends as its game id says: "...1" succeeds, "...2" fails,
+# "...3" runs until terminated
+FAKE_INSTALL = r"""
+trap 'echo "{\"status\":\"Failed\"}" > "$7"; exit 1' TERM
+echo "$*" >> "$(dirname "$7")/arguments"
+echo '{"title":"x","status":"Downloading","bytesDownloaded":5,"totalBytes":10,"transferSpeed":1}' > "$7"
+sleep 0.6
+case "$3" in
+  *1) echo '{"status":"Complete","bytesDownloaded":10,"totalBytes":10,"transferSpeed":0}' > "$7" ;;
+  *2) exit 1 ;;
+  *3) while true; do sleep 0.1; done ;;
+esac
+"""
+
+
+class InstallerTests(unittest.TestCase):
+    setUp = BackendTests.setUp
+    make_launcher = BackendTests.make_launcher
+
+    def run_installs(self, *games: str, cancel: str | None = None):
+        target = self.make_launcher("LANCommander.AppImage", FAKE_INSTALL)
+        work = self.home / "installs"
+        states, finished = [], []
+
+        async def changed(state):
+            states.append(json.loads(json.dumps(state)))
+
+        async def done(item, installed, error):
+            finished.append((item["gameId"], installed, error))
+
+        async def run():
+            installer = Installer(work, lambda: (target, self.home, self.data), changed, done)
+
+            for game in games:
+                await installer.add(game, f"Game {game[-1]}", "/games")
+
+            # Added twice, installed once
+            await installer.add(games[0], "Again", "/games")
+
+            if cancel:
+                await asyncio.sleep(0.3)
+                await installer.cancel(cancel)
+
+            await installer.runner
+
+        asyncio.run(run())
+
+        return states, finished, (work / "arguments").read_text().splitlines()
+
+    def test_installs_one_at_a_time_and_tells_how_each_ended(self):
+        ok, failing = GAME[:-1] + "1", GAME[:-1] + "2"
+
+        states, finished, arguments = self.run_installs(ok, failing)
+
+        self.assertEqual(finished, [(ok, True, None), (failing, False, "The install failed. See the launcher's log.")])
+        self.assertEqual(arguments[0], f"Install --GameId {ok} --InstallDirectory /games --Progress {self.home}/installs/{ok}.json")
+        self.assertEqual(len(arguments), 2)
+
+        downloading = next(s for s in states if s["current"] and s["current"]["status"] == "Downloading")
+        self.assertEqual(downloading["current"]["bytesDownloaded"], 5)
+        self.assertEqual([q["gameId"] for q in downloading["queued"]], [failing])
+        self.assertEqual(states[-1], {"current": None, "queued": []})
+
+    def test_cancels_the_running_install_and_drops_a_queued_one(self):
+        running, queued = GAME[:-1] + "3", GAME[:-1] + "1"
+
+        _, finished, arguments = self.run_installs(running, queued, cancel=running)
+
+        self.assertEqual(finished[0], (running, False, "Canceled"))
+
+        # Cancelling the queued one before its turn
+        _, finished, _ = self.run_installs(queued, running, cancel=running)
+        self.assertEqual(finished, [(queued, True, None)])
 
 if __name__ == "__main__":
     unittest.main()
