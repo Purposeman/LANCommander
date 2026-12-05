@@ -333,13 +333,20 @@ namespace LANCommander.Launcher.Services
             {
                 var game = await gameService.GetAsync(options.GameId);
 
+                if (game is not { Installed: true })
+                    throw new InvalidOperationException($"{game?.Title ?? "The game"} isn't installed");
+
+                var installDirectory = game.InstallDirectory;
+
                 await gameService.UninstallAsync(game);
 
-                Logger.LogInformation($"Game successfully uninstalled from {game.InstallDirectory}");
+                Logger.LogInformation("Game successfully uninstalled from {InstallDirectory}", installDirectory);
             }
             catch (Exception ex)
             {
                 Logger.LogError(ex, "Game could not be uninstalled");
+
+                Environment.ExitCode = 1;
             }
         }
 
