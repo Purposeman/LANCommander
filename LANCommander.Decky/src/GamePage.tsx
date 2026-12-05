@@ -72,7 +72,7 @@ export function GameInfo({ appId }: { appId: number }) {
   return (
     <div style={{ padding: "16px 2.8vw", display: "flex", flexDirection: "column", gap: "16px" }}>
       <InstallProgress gameId={game.id} />
-      <GameTabs game={game} />
+      <GameTabs game={game} appId={appId} />
     </div>
   );
 }
@@ -91,6 +91,11 @@ function addInfo(rendered: any, appId: number): any {
 
   if (children && !children.some((child: any) => child?.key === "lancommander-info")) {
     children.splice(children.findIndex(isPlayBar) + 1, 0, <GameInfo key="lancommander-info" appId={appId} />);
+
+    // Steam's Activity, Your Stuff, Community and Game Info, which the tabs replace
+    const steamTabs = children.findIndex((child: any) => child?.props?.children?.props?.fnOnCancelFromTabHeader !== undefined);
+
+    if (steamTabs >= 0) children.splice(steamTabs, 1);
   }
 
   return rendered;

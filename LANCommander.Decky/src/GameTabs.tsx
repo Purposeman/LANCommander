@@ -1,4 +1,4 @@
-import { ConfirmModal, DialogButton, Focusable, GamepadButton, showModal } from "@decky/ui";
+import { ConfirmModal, DialogButton, Focusable, GamepadButton, Navigation, showModal } from "@decky/ui";
 import { toaster } from "@decky/api";
 import { ReactNode, useEffect, useState } from "react";
 import {
@@ -7,7 +7,6 @@ import {
   getDetails,
   getSaves,
   getScreenshot,
-  getThumbnail,
   getVideoUrl,
   Image,
   restoreSave,
@@ -83,45 +82,80 @@ function Chips({ values }: { values: string[] }) {
   );
 }
 
-function GameInfoTab({ game, details }: { game: Game; details: GameDetails | null }) {
-  const cover = useImage(() => getThumbnail(game.id), [game.id, game.cover?.id]);
-  const released = details?.releasedOn && new Date(details.releasedOn);
+/** The Steam collections the game is in, as Steam's own Game Info section shows them */
+function SteamCollections({ appId }: { appId: number }) {
+  const collections: any[] = (window as any).collectionStore?.GetCollectionListForAppID?.(appId) ?? [];
 
-  const rows: [string, ReactNode][] = details
-    ? [
-        ["Description", details.description],
-        ["Platform", details.platforms.join(", ")],
-        ["Developer", details.developers.join(", ")],
-        ["Publisher", details.publishers.join(", ")],
-        ["Genres", details.genres.length > 0 && <Chips values={details.genres} />],
-        ["Collections", details.collections.length > 0 && <Chips values={details.collections} />],
-        ["Release Date", released ? released.toLocaleDateString(undefined, { dateStyle: "long" }) : null],
-      ]
-    : [];
+  if (!collections.length) return null;
 
   return (
-    // Focusable, so the page scrolls down to it
-    <Focusable onActivate={() => {}} style={{ display: "flex", gap: "24px", alignItems: "flex-start" }}>
-      <div style={{ flex: "0 0 140px", aspectRatio: "2 / 3", borderRadius: "4px", overflow: "hidden", background: "#0004" }}>
-        {cover && <img src={cover} style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
-      </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: "1.3em", fontWeight: "bold", marginBottom: "12px" }}>{game.title}</div>
-        <div style={{ display: "grid", gridTemplateColumns: "140px 1fr", gap: "8px 16px", fontSize: "0.9em" }}>
-          {rows
-            .filter(([, value]) => value)
-            .map(([label, value]) => [
-              <div key={`${label}-label`} style={{ color: "#ffffff80" }}>
-                {label}
-              </div>,
-              <div key={label} style={{ whiteSpace: "pre-line", lineHeight: 1.5 }}>
-                {value}
-              </div>,
-            ])}
+    <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+        <div style={{ fontSize: "12px", fontWeight: "bold", letterSpacing: "0.05em", textTransform: "uppercase", color: "#ffffff99" }}>
+          {localize("#AppDetails_GameInfo_CollectionsHeader", "Found in these collections")}
         </div>
-        {!details && <div style={{ opacity: 0.6 }}>Loading…</div>}
+        <div style={{ flex: 1, height: "1px", background: "#ffffff26" }} />
       </div>
-    </Focusable>
+      <Focusable flow-children="horizontal" style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+        {collections.map((collection) => (
+          <Focusable
+            key={collection.id}
+            onActivate={() => Navigation.Navigate(`/library/collection/${encodeURIComponent(collection.id)}`)}
+            focusClassName="lancommander-media-focus"
+            style={{ padding: "10px 16px", borderRadius: "4px", background: "#ffffff14", minWidth: "140px" }}
+          >
+            <div style={{ fontWeight: "bold" }}>{collection.displayName}</div>
+            <div style={{ fontSize: "0.8em", opacity: 0.6 }}>{collection.visibleApps?.length ?? 0} games</div>
+          </Focusable>
+        ))}
+      </Focusable>
+    </div>
+  );
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <div style={{ fontSize: "11px", fontWeight: "bold", letterSpacing: "0.05em", textTransform: "uppercase", color: "#ffffff80", marginBottom: "4px" }}>
+        {label}
+      </div>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+/** The details in a column to the left, the description beside them, and the game's Steam collections below */
+function GameInfoTab({ appId, details }: { appId: number; details: GameDetails | null }) {
+  if (!details) return <div style={{ opacity: 0.6 }}>Loading…</div>;
+
+  const released = details.releasedOn && new Date(details.releasedOn);
+
+  const facts: [string, ReactNode][] = [
+    ["Developer", details.developers.join(", ")],
+    ["Publisher", details.publishers.join(", ")],
+    ["Release Date", released ? released.toLocaleDateString(undefined, { dateStyle: "long" }) : null],
+    ["Platform", details.platforms.join(", ")],
+    ["Genres", details.genres.length > 0 && <Chips values={details.genres} />],
+    ["Collections", details.collections.length > 0 && <Chips values={details.collections} />],
+  ];
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+      {/* Focusable, so the page scrolls down to it */}
+      <Focusable onActivate={() => {}} style={{ display: "flex", gap: "32px", alignItems: "flex-start", fontSize: "0.9em" }}>
+        <div style={{ flex: "0 0 240px", display: "flex", flexDirection: "column", gap: "14px" }}>
+          {facts
+            .filter(([, value]) => value)
+            .map(([label, value]) => (
+              <Fact key={label} label={label}>
+                {value}
+              </Fact>
+            ))}
+        </div>
+        <div style={{ flex: 1, minWidth: 0, whiteSpace: "pre-line", lineHeight: 1.6 }}>{details.description}</div>
+      </Focusable>
+      <SteamCollections appId={appId} />
+    </div>
   );
 }
 
@@ -318,7 +352,7 @@ const complete = (details: GameDetails): GameDetails => ({
 });
 
 /** Game Info, Media and Saves, as Tender has them below the play bar */
-export function GameTabs({ game }: { game: Game }) {
+export function GameTabs({ game, appId }: { game: Game; appId: number }) {
   const [tab, setTab] = useState<Tab>("info");
   const [details, setDetails] = useState<GameDetails | null>(null);
 
@@ -343,7 +377,7 @@ export function GameTabs({ game }: { game: Game }) {
     <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
       <style>{STYLE}</style>
       <TabBar tab={tab} onSelect={setTab} />
-      {tab === "info" && <GameInfoTab game={game} details={details} />}
+      {tab === "info" && <GameInfoTab appId={appId} details={details} />}
       {tab === "media" && <MediaTab gameId={game.id} details={details} />}
       {tab === "saves" && <SavesTab game={game} />}
     </div>
