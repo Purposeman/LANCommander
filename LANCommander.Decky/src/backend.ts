@@ -28,6 +28,18 @@ export interface Listing {
   installDirectories?: string[];
 }
 
+export interface GameDetails {
+  id: string;
+  title: string;
+  description: string | null;
+  releasedOn: string | null;
+  developers: string[];
+  publishers: string[];
+  genres: string[];
+  platforms: string[];
+  screenshots: Media[];
+}
+
 export interface InstallItem {
   gameId: string;
   title: string;
@@ -82,3 +94,5 @@ export const getInstallDirectories = callable<[], InstallDirectory[]>("get_insta
 export const getInstalls = callable<[], Installs>("get_installs");
 export const installGame = callable<[gameId: string, directory: string], void>("install_game");
 export const cancelInstall = callable<[gameId: string], void>("cancel_install");
+export const getDetails = callable<[gameId: string, fresh: boolean], { details: GameDetails | null; error?: string }>("get_details");
+export const getScreenshot = callable<[gameId: string, index: number, large: boolean], Image | null>("get_screenshot");

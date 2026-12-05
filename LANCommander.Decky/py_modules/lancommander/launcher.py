@@ -96,8 +96,8 @@ def write_run_script(path: Path, choices: Path, launcher: Path, data_dir: Path) 
     temporary.replace(path)
 
 
-async def list_games(launcher: Path, home: Path, data_dir: Path, output: Path, timeout: float = 120) -> dict:
-    """Runs the launcher's List command and returns what it wrote"""
+async def _write_json(launcher: Path, home: Path, data_dir: Path, arguments: list[str], output: Path, timeout: float, what: str) -> dict:
+    """Runs a launcher command that writes JSON to the path given after --Output, and returns what it wrote"""
     output.parent.mkdir(parents=True, exist_ok=True)
 
     fresh = output.with_suffix(".new")
@@ -105,7 +105,7 @@ async def list_games(launcher: Path, home: Path, data_dir: Path, output: Path, t
 
     try:
         process = await asyncio.create_subprocess_exec(
-            str(launcher), "List", "--Output", str(fresh),
+            str(launcher), *arguments, "--Output", str(fresh),
             env=clean_environment(dict(os.environ), home, data_dir),
             cwd=data_dir.parent,
             stdin=asyncio.subprocess.DEVNULL,
@@ -120,17 +120,27 @@ async def list_games(launcher: Path, home: Path, data_dir: Path, output: Path, t
     except asyncio.TimeoutError:
         process.kill()
         await process.wait()
-        raise LauncherError("The launcher took too long to list the games") from None
+        raise LauncherError(f"The launcher took too long to {what}") from None
 
     # A launcher without the command exits normally, having written nothing
     if not fresh.is_file():
         raise LauncherError(
-            "The launcher could not list the games. See its log."
+            f"The launcher could not {what}. See its log."
             if code
-            else "This launcher is too old for the plugin. Install one with the List command."
+            else f"This launcher is too old for the plugin. Install one with the {arguments[0]} command."
         )
 
-    listing = json.loads(fresh.read_text())
+    result = json.loads(fresh.read_text())
     fresh.replace(output)
 
-    return listing
+    return result
+
+
+async def list_games(launcher: Path, home: Path, data_dir: Path, output: Path, timeout: float = 120) -> dict:
+    """Runs the launcher's List command and returns what it wrote"""
+    return await _write_json(launcher, home, data_dir, ["List"], output, timeout, "list the games")
+
+
+async def game_details(launcher: Path, home: Path, data_dir: Path, game_id: str, output: Path, timeout: float = 60) -> dict:
+    """Runs the launcher's Details command and returns what it wrote"""
+    return await _write_json(launcher, home, data_dir, ["Details", "--GameId", game_id], output, timeout, "get the game's details")

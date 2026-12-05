@@ -78,6 +78,15 @@ class BackendTests(unittest.TestCase):
 
         self.assertEqual((self.home / "games.json").read_text(), "{}")
 
+    def test_gets_a_games_details(self):
+        target = self.make_launcher("LANCommander.AppImage", 'echo "{\\"title\\": \\"$3\\"}" > "$5"')
+        output = self.home / "details" / f"{GAME}.json"
+
+        details = asyncio.run(launcher.game_details(target, self.home, self.data, GAME, output))
+
+        self.assertEqual(details, {"title": GAME})
+        self.assertEqual(json.loads(output.read_text()), details)
+
     def test_artwork_is_read_from_the_launcher(self):
         path = self.home / "image"
         path.write_bytes(PNG + b"data")

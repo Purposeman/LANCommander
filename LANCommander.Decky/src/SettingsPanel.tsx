@@ -2,18 +2,9 @@ import { FileSelectionType, openFilePicker } from "@decky/api";
 import { ButtonItem, Field, PanelSection, PanelSectionRow, ProgressBarWithInfo } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { cancelInstall, getSettings, setPath, Settings } from "./backend";
+import { describeStatus } from "./GamePage";
 import { formatBytes, useInstalls } from "./installs";
 import { refresh, useStore } from "./store";
-
-const STATUSES: Record<string, string> = {
-  Starting: "Starting",
-  Downloading: "Downloading",
-  VerifyingFiles: "Verifying files",
-  InstallingRedistributables: "Installing redistributables",
-  InstallingMods: "Installing mods",
-  InstallingExpansions: "Installing expansions",
-  InstallingAddons: "Installing add-ons",
-};
 
 function Downloads() {
   const { current, queued } = useInstalls();
@@ -30,7 +21,7 @@ function Downloads() {
               nProgress={current.totalBytes > 0 ? (current.bytesDownloaded / current.totalBytes) * 100 : undefined}
               indeterminate={current.totalBytes === 0}
               sOperationText={[
-                STATUSES[current.status] ?? current.status,
+                describeStatus(current.status),
                 current.totalBytes > 0 && `${formatBytes(current.bytesDownloaded)} of ${formatBytes(current.totalBytes)}`,
                 current.transferSpeed > 0 && `${formatBytes(current.transferSpeed)}/s`,
               ]

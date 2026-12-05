@@ -17,6 +17,7 @@ IMAGES = RUNTIME / "images"
 CHOICES = RUNTIME / "choices"
 RUN_SCRIPT = RUNTIME / "run-game.sh"
 INSTALLS = RUNTIME / "installs"
+DETAILS = RUNTIME / "details"
 
 
 def read_json(path: Path) -> dict | None:
@@ -186,3 +187,37 @@ class Plugin:
 
     async def cancel_install(self, game_id: str) -> None:
         await self.installer.cancel(str(uuid.UUID(game_id)))
+
+    async def get_details(self, game_id: str, fresh: bool) -> dict:
+        """
+        A game's description, screenshots and more, as last fetched or else from the launcher. With fresh,
+        always from the launcher, falling back on what was fetched before.
+        """
+        game_id = str(uuid.UUID(game_id))
+        path = DETAILS / f"{game_id}.json"
+        cached = read_json(path)
+
+        if cached and not fresh:
+            return {"details": cached}
+
+        found_launcher, data_dir = self._paths()
+
+        if not found_launcher or not data_dir:
+            return {"details": cached, "error": "The launcher wasn't found"}
+
+        try:
+            return {"details": await launcher.game_details(found_launcher, HOME, data_dir, game_id, path)}
+        except launcher.LauncherError as error:
+            decky.logger.error("%s", error)
+            return {"details": cached, "error": str(error)}
+
+    async def get_screenshot(self, game_id: str, index: int, large: bool) -> dict | None:
+        details = read_json(DETAILS / f"{str(uuid.UUID(game_id))}.json") or {}
+        screenshots = details.get("screenshots", [])
+
+        if not 0 <= index < len(screenshots):
+            return None
+
+        read = images.read_artwork if large else images.read_thumbnail
+
+        return images.encode(await asyncio.to_thread(read, screenshots[index], IMAGES))

@@ -1,6 +1,7 @@
 import { definePlugin } from "@decky/api";
 import { staticClasses } from "@decky/ui";
 import { FaNetworkWired } from "react-icons/fa";
+import { addGameInfo } from "./GamePage";
 import { installFromSteam } from "./installHook";
 import { followInstalls } from "./installs";
 import { askForActionOnLaunch } from "./launch";
@@ -23,6 +24,7 @@ export default definePlugin(() => {
   const stopFollowing = followInstalls();
   const stopKeeping = keepInstallState();
   const stopInstalling = installFromSteam();
+  const removeInfo = addGameInfo();
 
   start().catch((e) => console.error("[LANCommander] Could not start", e));
 
@@ -32,6 +34,7 @@ export default definePlugin(() => {
     content: <SettingsPanel />,
     icon: <FaNetworkWired />,
     onDismount() {
+      removeInfo();
       stopInstalling();
       stopKeeping();
       stopFollowing();
