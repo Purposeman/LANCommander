@@ -48,7 +48,7 @@ class BackendTests(unittest.TestCase):
     def test_run_script_uses_a_choice_once(self):
         target = self.make_launcher("LANCommander.AppImage", 'echo "$LANCOMMANDER_DATA_DIR|$LD_PRELOAD|$*"')
         script, choices = self.home / "run-game.sh", self.home / "choices"
-        launcher.write_run_script(script, choices, target, self.data)
+        launcher.write_run_script(script, choices, target, self.data, self.home / "prompts")
         choices.mkdir()
         (choices / GAME).write_text("action")
 
@@ -58,10 +58,32 @@ class BackendTests(unittest.TestCase):
 
         self.assertEqual(run(), f"{self.data}||Run --GameId {GAME} --ActionId action")
         self.assertEqual(run(), f"{self.data}||Run --GameId {GAME}")
+        self.assertIn(f"export LANCOMMANDER_SAVE_PROMPT_DIR='{self.home}/prompts'", script.read_text().replace("'\\''", "'"))
 
     def list_games(self, body: str, **kwargs) -> dict:
         target = self.make_launcher("LANCommander.AppImage", body)
         return asyncio.run(launcher.list_games(target, self.home, self.data, self.home / "games.json", **kwargs))
+
+    def test_answers_a_save_prompt(self):
+        prompts = self.home / "prompts"
+        prompts.mkdir()
+        (prompts / f"{GAME}.json").write_text(json.dumps({"gameId": GAME}))
+
+        self.assertEqual(launcher.save_prompts(prompts), [{"gameId": GAME}])
+
+        launcher.mark_save_prompt_shown(prompts, GAME)
+        launcher.answer_save_prompt(prompts, GAME, True)
+
+        self.assertTrue((prompts / f"{GAME}.shown").is_file())
+        self.assertEqual((prompts / f"{GAME}.answer").read_text(), "server")
+
+    def test_a_save_prompt_that_is_gone_is_not_answered(self):
+        prompts = self.home / "prompts"
+        prompts.mkdir()
+
+        launcher.answer_save_prompt(prompts, GAME, False)
+
+        self.assertEqual(list(prompts.iterdir()), [])
 
     def test_lists_games(self):
         listing = {"online": True, "games": []}

@@ -18,6 +18,9 @@ unset {foreign}
 
 export LANCOMMANDER_DATA_DIR={data_dir}
 
+# Where the launcher asks which save to use, for the plugin to show
+export LANCOMMANDER_SAVE_PROMPT_DIR={prompts}
+
 arguments=(Run --GameId "$1")
 
 # The way to play that was chosen in the plugin, for this start only
@@ -76,7 +79,7 @@ def clean_environment(environment: dict[str, str], home: Path, data_dir: Path) -
     return result
 
 
-def write_run_script(path: Path, choices: Path, launcher: Path, data_dir: Path) -> None:
+def write_run_script(path: Path, choices: Path, launcher: Path, data_dir: Path, prompts: Path) -> None:
     """
     The script the Steam shortcuts start. It stays at the same path when the launcher is moved or
     updated, so the shortcuts never change.
@@ -89,6 +92,7 @@ def write_run_script(path: Path, choices: Path, launcher: Path, data_dir: Path) 
             foreign=" ".join(FOREIGN_VARIABLES),
             data_dir=quote(str(data_dir)),
             choices=quote(str(choices)),
+            prompts=quote(str(prompts)),
             launcher=quote(str(launcher)),
         )
     )
@@ -139,6 +143,32 @@ async def _write_json(launcher: Path, home: Path, data_dir: Path, arguments: lis
 async def list_games(launcher: Path, home: Path, data_dir: Path, output: Path, timeout: float = 120) -> dict:
     """Runs the launcher's List command and returns what it wrote"""
     return await _write_json(launcher, home, data_dir, ["List"], output, timeout, "list the games")
+
+
+def save_prompts(directory: Path) -> list[dict]:
+    """The questions which save to use that the launcher is waiting for answers to"""
+    prompts = []
+
+    for path in sorted(directory.glob("*.json")):
+        try:
+            prompts.append(json.loads(path.read_text()))
+        except (OSError, ValueError):  # Answered and removed meanwhile
+            continue
+
+    return prompts
+
+
+def mark_save_prompt_shown(directory: Path, game_id: str) -> None:
+    """Tells the launcher the question is shown, so it waits for the answer"""
+    if (directory / f"{game_id}.json").is_file():
+        (directory / f"{game_id}.shown").touch()
+
+
+def answer_save_prompt(directory: Path, game_id: str, use_server: bool) -> None:
+    if (directory / f"{game_id}.json").is_file():
+        temporary = directory / f"{game_id}.answer.tmp"
+        temporary.write_text("server" if use_server else "local")
+        temporary.replace(directory / f"{game_id}.answer")
 
 
 async def game_details(launcher: Path, home: Path, data_dir: Path, game_id: str, output: Path, timeout: float = 60) -> dict:

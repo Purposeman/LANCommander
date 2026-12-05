@@ -20,6 +20,7 @@ INSTALLS = RUNTIME / "installs"
 DETAILS = RUNTIME / "details"
 SAVES = RUNTIME / "saves"
 ADDONS = RUNTIME / "addons"
+SAVE_PROMPTS = RUNTIME / "save-prompts"
 
 
 def read_json(path: Path) -> dict | None:
@@ -47,8 +48,10 @@ class Plugin:
             self.videos = None
 
         self._write_run_script()
+        self.prompt_watcher = asyncio.create_task(self._watch_save_prompts())
 
     async def _unload(self):
+        self.prompt_watcher.cancel()
         await self.installer.stop()
 
         if self.videos:
@@ -81,7 +84,27 @@ class Plugin:
         found_launcher, data_dir = self._paths()
 
         if found_launcher and data_dir:
-            launcher.write_run_script(RUN_SCRIPT, CHOICES, found_launcher, data_dir)
+            launcher.write_run_script(RUN_SCRIPT, CHOICES, found_launcher, data_dir, SAVE_PROMPTS)
+
+    async def _watch_save_prompts(self) -> None:
+        """Passes on each question which save to use, as the launcher asks it when a game starts"""
+        SAVE_PROMPTS.mkdir(parents=True, exist_ok=True)
+        passed_on: set[str] = set()
+
+        while True:
+            try:
+                prompts = await asyncio.to_thread(launcher.save_prompts, SAVE_PROMPTS)
+                waiting = {prompt["gameId"] for prompt in prompts}
+
+                for prompt in prompts:
+                    if prompt["gameId"] not in passed_on:
+                        await decky.emit("save_prompt", prompt)
+
+                passed_on = waiting
+            except Exception as error:  # The watch goes on
+                decky.logger.error("Could not read the save questions: %s", error)
+
+            await asyncio.sleep(0.5)
 
     def _save_settings(self) -> None:
         SETTINGS.parent.mkdir(parents=True, exist_ok=True)
@@ -280,6 +303,15 @@ class Plugin:
         except launcher.LauncherError as error:
             decky.logger.error("%s", error)
             return {"error": str(error)}
+
+    async def get_save_prompts(self) -> list[dict]:
+        return launcher.save_prompts(SAVE_PROMPTS)
+
+    async def save_prompt_shown(self, game_id: str) -> None:
+        launcher.mark_save_prompt_shown(SAVE_PROMPTS, str(uuid.UUID(game_id)))
+
+    async def answer_save_prompt(self, game_id: str, use_server: bool) -> None:
+        launcher.answer_save_prompt(SAVE_PROMPTS, str(uuid.UUID(game_id)), bool(use_server))
 
     async def get_video_url(self, game_id: str, index: int) -> str | None:
         """An address on this computer Steam can play the video from"""
