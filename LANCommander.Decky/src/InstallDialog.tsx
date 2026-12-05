@@ -2,7 +2,7 @@ import { DialogButton, Focusable, ModalRoot, showModal, SteamSpinner } from "@de
 import { toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 import { Game, getInstallDirectories, installGame, InstallDirectory } from "./backend";
-import { formatBytes } from "./installs";
+import { formatBytes, getInstallState } from "./installs";
 
 function InstallDialog({ game, closeModal }: { game: Game; closeModal?: () => void }) {
   const [directories, setDirectories] = useState<InstallDirectory[] | null>(null);
@@ -53,4 +53,17 @@ function InstallDialog({ game, closeModal }: { game: Game; closeModal?: () => vo
   );
 }
 
-export const showInstallDialog = (game: Game) => void showModal(<InstallDialog game={game} />);
+/** Asks where to install the game, or tells how far it has come if it's already being installed */
+export function requestInstall(game: Game): void {
+  const { current, queued } = getInstallState();
+
+  if (current?.gameId === game.id) {
+    const done = current.totalBytes > 0 ? ` ${formatBytes(current.bytesDownloaded)} of ${formatBytes(current.totalBytes)}` : "";
+
+    toaster.toast({ title: game.title, body: `Installing.${done}` });
+  } else if (queued.some((item) => item.gameId === game.id)) {
+    toaster.toast({ title: game.title, body: "Waiting to be installed" });
+  } else {
+    showModal(<InstallDialog game={game} />);
+  }
+}
