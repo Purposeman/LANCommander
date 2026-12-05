@@ -2,6 +2,8 @@ import { Focusable, Navigation, SteamSpinner } from "@decky/ui";
 import { toaster } from "@decky/api";
 import { useEffect } from "react";
 import { Game } from "./backend";
+import { showInstallDialog } from "./InstallDialog";
+import { formatBytes, getInstallState } from "./installs";
 import { gameActions, tabActions } from "./menus";
 import { getShortcutAppId } from "./shortcuts";
 import { refresh, useStore } from "./store";
@@ -11,8 +13,16 @@ import { applyView, useView } from "./view";
 function open(game: Game) {
   const appId = getShortcutAppId(game.id);
 
-  if (!game.installed) {
-    toaster.toast({ title: game.title, body: "Not installed. Install it in the LANCommander launcher." });
+  const { current, queued } = getInstallState();
+
+  if (current?.gameId === game.id) {
+    const done = current.totalBytes > 0 ? ` ${formatBytes(current.bytesDownloaded)} of ${formatBytes(current.totalBytes)}` : "";
+
+    toaster.toast({ title: game.title, body: `Installing.${done}` });
+  } else if (queued.some((item) => item.gameId === game.id)) {
+    toaster.toast({ title: game.title, body: "Waiting to be installed" });
+  } else if (!game.installed) {
+    showInstallDialog(game);
   } else if (appId === undefined) {
     toaster.toast({ title: game.title, body: "Its Steam shortcut isn't ready yet. Try again in a moment." });
   } else {

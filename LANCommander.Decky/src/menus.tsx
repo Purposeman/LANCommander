@@ -1,5 +1,7 @@
 import { FooterLegendProps, Menu, MenuItem, ModalRoot, showContextMenu, showModal, ToggleField } from "@decky/ui";
-import { Game } from "./backend";
+import { cancelInstall, Game } from "./backend";
+import { showInstallDialog } from "./InstallDialog";
+import { getInstallState, installOf } from "./installs";
 import { play } from "./launch";
 import { getShortcutAppId } from "./shortcuts";
 import { localize, runShortcut } from "./steam";
@@ -77,6 +79,11 @@ function showGameMenu(game: Game, target?: EventTarget | null) {
         ) : (
           <MenuItem onSelected={() => runShortcut(appId)}>Play</MenuItem>
         ))}
+      {installOf(getInstallState(), game.id) ? (
+        <MenuItem onSelected={() => cancelInstall(game.id)}>Cancel Install</MenuItem>
+      ) : (
+        !game.installed && <MenuItem onSelected={() => showInstallDialog(game)}>Install…</MenuItem>
+      )}
       <MenuItem onSelected={() => refresh(true)}>Refresh Games</MenuItem>
     </Menu>,
     target ?? undefined,

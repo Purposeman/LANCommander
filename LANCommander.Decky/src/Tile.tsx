@@ -1,6 +1,7 @@
 import { findClassModule, Focusable, FooterLegendProps } from "@decky/ui";
 import { useEffect, useRef, useState } from "react";
 import { Game, getThumbnail } from "./backend";
+import { installOf, useInstalls } from "./installs";
 
 // Steam's own classes, so the games look like the rest of the library and CSS Loader's themes apply
 const tile = findClassModule((m) => m.LibraryItemBox && m.AppPortraitBanner);
@@ -52,6 +53,23 @@ export const TILE_STYLE = `
 .gpfocus > .lancommander-installed,
 :hover > .lancommander-installed {
   opacity: 1;
+}
+.lancommander-progress {
+  position: absolute;
+  z-index: 3;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+}
+.lancommander-progress > div {
+  height: 100%;
+  background: #1a9fff;
+  transition: width 0.5s;
 }
 `;
 
@@ -137,6 +155,8 @@ function Cover({ game }: { game: Game }) {
 }
 
 export function Tile({ game, ...actions }: { game: Game; onActivate: () => void } & FooterLegendProps) {
+  const install = installOf(useInstalls(), game.id);
+
   return (
     <div className={classes(tile?.Draggable, tile?.HoversEnabled)}>
       <Focusable
@@ -147,7 +167,14 @@ export function Tile({ game, ...actions }: { game: Game; onActivate: () => void 
         style={{ position: "relative" }}
       >
         <Cover game={game} />
-        <div className={`lancommander-badge lancommander-${game.installed ? "installed" : "not-installed"}`} />
+        {install ? (
+          // Empty while the game waits its turn
+          <div className="lancommander-progress">
+            <div style={{ width: `${Math.round((install.progress ?? 0) * 100)}%` }} />
+          </div>
+        ) : (
+          <div className={`lancommander-badge lancommander-${game.installed ? "installed" : "not-installed"}`} />
+        )}
       </Focusable>
     </div>
   );

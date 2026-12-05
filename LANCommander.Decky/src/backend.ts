@@ -25,6 +25,31 @@ export type Game = {
 export interface Listing {
   online: boolean;
   games: Game[];
+  installDirectories?: string[];
+}
+
+export interface InstallItem {
+  gameId: string;
+  title: string;
+  directory: string;
+}
+
+export interface InstallProgress extends InstallItem {
+  status: string;
+  bytesDownloaded: number;
+  totalBytes: number;
+  transferSpeed: number;
+}
+
+export interface Installs {
+  current: InstallProgress | null;
+  queued: InstallItem[];
+}
+
+export interface InstallDirectory {
+  path: string;
+  /** Bytes left, or null if the folder isn't there, as with a card that's been taken out */
+  free: number | null;
 }
 
 export interface Image {
@@ -53,3 +78,7 @@ export const getArtwork = callable<[gameId: string, kind: ArtworkKind], Image | 
 export const getShortcuts = callable<[], Record<string, Shortcut>>("get_shortcuts");
 export const setShortcut = callable<[gameId: string, shortcut: Shortcut | null], void>("set_shortcut");
 export const chooseAction = callable<[gameId: string, actionId: string], void>("choose_action");
+export const getInstallDirectories = callable<[], InstallDirectory[]>("get_install_directories");
+export const getInstalls = callable<[], Installs>("get_installs");
+export const installGame = callable<[gameId: string, directory: string], void>("install_game");
+export const cancelInstall = callable<[gameId: string], void>("cancel_install");

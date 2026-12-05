@@ -1,6 +1,7 @@
 import { definePlugin } from "@decky/api";
 import { staticClasses } from "@decky/ui";
 import { FaNetworkWired } from "react-icons/fa";
+import { followInstalls } from "./installs";
 import { askForActionOnLaunch } from "./launch";
 import { addLibraryTab } from "./libraryPatch";
 import { SettingsPanel } from "./SettingsPanel";
@@ -17,6 +18,7 @@ async function start() {
 export default definePlugin(() => {
   const removeTab = addLibraryTab();
   const stopAsking = askForActionOnLaunch();
+  const stopFollowing = followInstalls();
 
   start().catch((e) => console.error("[LANCommander] Could not start", e));
 
@@ -26,6 +28,7 @@ export default definePlugin(() => {
     content: <SettingsPanel />,
     icon: <FaNetworkWired />,
     onDismount() {
+      stopFollowing();
       stopAsking();
       removeTab();
     },
