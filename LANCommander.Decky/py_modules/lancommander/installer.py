@@ -71,6 +71,9 @@ class Installer:
         if self.runner:
             await asyncio.gather(self.runner, return_exceptions=True)
 
+    def is_busy_with(self, game_id: str) -> bool:
+        return self._find(game_id) is not None
+
     def _find(self, game_id: str) -> dict | None:
         if self.current and self.current["gameId"] == game_id:
             return self.current

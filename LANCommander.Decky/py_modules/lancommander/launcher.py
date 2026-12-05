@@ -151,11 +151,11 @@ async def game_saves(launcher: Path, home: Path, data_dir: Path, game_id: str, o
     return await _write_json(launcher, home, data_dir, ["Saves", "--GameId", game_id], output, timeout, "list the saves")
 
 
-async def restore_save(launcher: Path, home: Path, data_dir: Path, game_id: str, save_id: str, timeout: float = 300) -> None:
-    """Runs the launcher's RestoreSave command, which backs up the save there before replacing it"""
+async def _run(launcher: Path, home: Path, data_dir: Path, arguments: list[str], timeout: float, what: str) -> None:
+    """Runs a launcher command that fails with an exit code"""
     try:
         process = await asyncio.create_subprocess_exec(
-            str(launcher), "RestoreSave", "--GameId", game_id, "--SaveId", save_id,
+            str(launcher), *arguments,
             env=clean_environment(dict(os.environ), home, data_dir),
             cwd=data_dir.parent,
             stdin=asyncio.subprocess.DEVNULL,
@@ -170,7 +170,17 @@ async def restore_save(launcher: Path, home: Path, data_dir: Path, game_id: str,
     except asyncio.TimeoutError:
         process.kill()
         await process.wait()
-        raise LauncherError("The launcher took too long to restore the save") from None
+        raise LauncherError(f"The launcher took too long to {what}") from None
 
     if code:
-        raise LauncherError("The save could not be restored. See the launcher's log.")
+        raise LauncherError(f"Could not {what}. See the launcher's log.")
+
+
+async def restore_save(launcher: Path, home: Path, data_dir: Path, game_id: str, save_id: str, timeout: float = 300) -> None:
+    """Runs the launcher's RestoreSave command, which backs up the save there before replacing it"""
+    await _run(launcher, home, data_dir, ["RestoreSave", "--GameId", game_id, "--SaveId", save_id], timeout, "restore the save")
+
+
+async def uninstall(launcher: Path, home: Path, data_dir: Path, game_id: str, timeout: float = 600) -> None:
+    """Runs the launcher's Uninstall command"""
+    await _run(launcher, home, data_dir, ["Uninstall", "--GameId", game_id], timeout, "uninstall the game")

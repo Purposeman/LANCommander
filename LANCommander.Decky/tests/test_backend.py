@@ -93,7 +93,7 @@ class BackendTests(unittest.TestCase):
         asyncio.run(launcher.restore_save(target, self.home, self.data, GAME, "good"))
         self.assertEqual((self.home / "args").read_text().strip(), f"RestoreSave --GameId {GAME} --SaveId good")
 
-        with self.assertRaisesRegex(launcher.LauncherError, "could not be restored"):
+        with self.assertRaisesRegex(launcher.LauncherError, "Could not restore the save"):
             asyncio.run(launcher.restore_save(target, self.home, self.data, GAME, "bad"))
 
     def test_artwork_is_read_from_the_launcher(self):

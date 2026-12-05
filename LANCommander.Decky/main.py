@@ -272,3 +272,20 @@ class Plugin:
             return None
 
         return self.videos.url_for(videos[index]["streamUrl"])
+
+    async def uninstall_game(self, game_id: str) -> dict:
+        game_id = str(uuid.UUID(game_id))
+        found_launcher, data_dir = self._paths()
+
+        if not found_launcher or not data_dir:
+            return {"error": "The launcher wasn't found"}
+
+        if self.installer.is_busy_with(game_id):
+            return {"error": "The game is being installed"}
+
+        try:
+            await launcher.uninstall(found_launcher, HOME, data_dir, game_id)
+            return {}
+        except launcher.LauncherError as error:
+            decky.logger.error("%s", error)
+            return {"error": str(error)}
