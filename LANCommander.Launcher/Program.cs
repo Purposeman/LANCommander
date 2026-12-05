@@ -178,6 +178,11 @@ class Program
         services.AddSingleton<InstallService>();
         services.AddSingleton<SingleInstanceService>();
 
+        // Started by a program that can ask which save to use, such as the Decky plugin
+        if (FileSaveSyncPrompt.DirectoryFromEnvironment() is { } savePromptDirectory)
+            services.AddSingleton<LANCommander.SDK.Abstractions.ISaveSyncPrompt>(provider =>
+                new FileSaveSyncPrompt(savePromptDirectory, provider.GetRequiredService<ILogger<FileSaveSyncPrompt>>()));
+
         // Plugin framework: discover drop-in plugins and let them register services before the
         // provider is built. UI extensions register harmlessly but are never resolved in headless mode.
         // Staged plugin changes wait for the launcher's window, which may be running beside this.
