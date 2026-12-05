@@ -41,6 +41,12 @@ public class CollectionAccessTests
     }
 
     [Fact]
+    public void AGamesListWithoutCollectionsHidesNothing()
+    {
+        CollectionAccessService.GetVisibleCollectionNames([GameIn(), GameIn()]).ShouldBeNull();
+    }
+
+    [Fact]
     public void AManifestKeepsOnlyTheVisibleCollections()
     {
         var manifest = new ManifestGame
