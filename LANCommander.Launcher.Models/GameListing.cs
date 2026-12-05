@@ -7,6 +7,9 @@ namespace LANCommander.Launcher.Models
         public bool Online { get; set; }
 
         public List<GameListingItem> Games { get; set; } = [];
+
+        /// <summary>The folders games can be installed to, as set in the launcher. Install uses the first unless told otherwise.</summary>
+        public List<string> InstallDirectories { get; set; } = [];
     }
 
     public class GameListingItem

@@ -20,7 +20,8 @@ namespace LANCommander.Launcher.Services
         IConnectionClient connectionClient,
         DepotClient depotClient,
         GameClient gameClient,
-        MediaClient mediaClient) : BaseService(logger)
+        MediaClient mediaClient,
+        SettingsProvider<Settings.Settings> settingsProvider) : BaseService(logger)
     {
         public async Task<GameListing> GetAsync()
         {
@@ -34,6 +35,8 @@ namespace LANCommander.Launcher.Services
                 .ToListAsync();
 
             var listing = Build(localGames, userId, await GetDepotGamesAsync(), ToListingMedia);
+
+            listing.InstallDirectories = [.. settingsProvider.CurrentValue.Games.InstallDirectories];
 
             var installDirectories = localGames.ToDictionary(g => g.Id, g => g.InstallDirectory);
 
