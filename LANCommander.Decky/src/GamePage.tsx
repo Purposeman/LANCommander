@@ -1,5 +1,4 @@
 import {
-  appDetailsClasses,
   createReactTreePatcher,
   DialogButton,
   afterPatch,
@@ -210,6 +209,7 @@ export function addGameInfo(): () => void {
 
     let appId = 0;
 
+    // Steam's play bar is a few components down: the page, its details, and the sections below the header
     const handler = createReactTreePatcher(
       [
         (node: any) => {
@@ -219,24 +219,24 @@ export function addGameInfo(): () => void {
 
           return page ?? null;
         },
+        (node: any) => findInReactTree(node, (n: any) => n?.props?.bFastRender !== undefined && n?.props?.onWaypointEnter),
+        (node: any) => findInReactTree(node, (n: any) => n?.props?.setSections),
+        (node: any) => findInReactTree(node, (n: any) => n?.props?.setSections),
       ],
       (_: any, rendered: any) => {
         // Only the plugin's own games get it
         if (!findGameId(appId)) return rendered;
 
+        const isPlayBar = (child: any) => child?.props?.onNav && child?.props?.setSections;
         const children = findInReactTree(
           rendered,
-          (n: any) => Array.isArray(n?.props?.children) && n?.props?.className?.includes(appDetailsClasses.InnerContainer),
+          (n: any) => Array.isArray(n?.props?.children) && n.props.children.some(isPlayBar),
         )?.props?.children;
 
         if (!children || children.some((child: any) => child?.key === "lancommander-info")) return rendered;
 
-        // Before the part with Steam's own sections, right below the play bar
-        const index = children.findIndex(
-          (child: any) => child?.props?.childFocusDisabled !== undefined && child?.props?.children?.props?.details !== undefined,
-        );
-
-        children.splice(index < 0 ? children.length : index, 0, <GameInfo key="lancommander-info" appId={appId} />);
+        // Right below the play bar, above Steam's own sections
+        children.splice(children.findIndex(isPlayBar) + 1, 0, <GameInfo key="lancommander-info" appId={appId} />);
 
         return rendered;
       },
