@@ -26,17 +26,6 @@ export function useInstalls(): Installs {
   return current;
 }
 
-/** How far the game has come, if it's being installed or waits to be */
-export function installOf(installs: Installs, gameId: string): { progress: number | null } | undefined {
-  const { current, queued } = installs;
-
-  if (current?.gameId === gameId) {
-    return { progress: current.totalBytes > 0 ? current.bytesDownloaded / current.totalBytes : null };
-  }
-
-  return queued.some((item) => item.gameId === gameId) ? { progress: null } : undefined;
-}
-
 export function formatBytes(bytes: number): string {
   const units = ["B", "KB", "MB", "GB", "TB"];
   let unit = 0;

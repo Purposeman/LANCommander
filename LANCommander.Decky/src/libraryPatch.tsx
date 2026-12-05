@@ -1,8 +1,8 @@
 import { routerHook } from "@decky/api";
 import { findInReactTree } from "@decky/ui";
-import { ReactElement } from "react";
-import { GameCount, LibraryTab } from "./LibraryTab";
-import { tabActions } from "./menus";
+import { cloneElement, ReactElement, ReactNode, useEffect } from "react";
+import { refresh } from "./store";
+import { getTabCollection } from "./tabCollection";
 
 const TAB_ID = "LANCommander";
 const MEMO = Symbol.for("react.memo");
@@ -10,13 +10,42 @@ const MEMO = Symbol.for("react.memo");
 // Steam draws the tabs two components below the route. More leaves room for it to change.
 const MAX_DEPTH = 5;
 
-const tab = () => ({
-  id: TAB_ID,
-  title: "LANCommander",
-  content: <LibraryTab />,
-  footer: tabActions(),
-  renderTabAddon: () => <GameCount />,
-});
+const TITLE = "LANCommander";
+
+/** Asks the launcher for the games when the tab is opened, unless it was just asked */
+function Refreshing({ children }: { children: ReactNode }) {
+  useEffect(() => void refresh(), []);
+
+  return <>{children}</>;
+}
+
+/**
+ * The tab, made from Steam's own All Games tab with the plugin's games instead, so they're shown, sorted,
+ * filtered and opened as all others are
+ */
+function makeTab(tabs: any[]): any {
+  const allGames = tabs.find((t) => t.id === "AllGames");
+  const collection = getTabCollection();
+  const provider = allGames?.content;
+  const grid = provider?.props?.children;
+
+  if (!collection || !grid?.props?.collection) return null;
+
+  return {
+    ...allGames,
+    id: TAB_ID,
+    title: TITLE,
+    content: (
+      <Refreshing>
+        {cloneElement(provider, { value: { ...provider.props.value, label: TITLE } }, cloneElement(grid, { collection }))}
+      </Refreshing>
+    ),
+    renderTabAddon: () => {
+      const count = allGames.renderTabAddon?.();
+      return count?.props?.collection ? cloneElement(count, { collection }) : null;
+    },
+  };
+}
 
 /**
  * Adds a tab to Steam's library. Its tabs are made inside components that can't be reached from the
@@ -61,10 +90,12 @@ export function addLibraryTab(): () => void {
       );
 
       if (tabs) {
-        if (!tabs.props.tabs.some((t: any) => t.id === TAB_ID)) {
+        const tab = !tabs.props.tabs.some((t: any) => t.id === TAB_ID) && makeTab(tabs.props.tabs);
+
+        if (tab) {
           tabs.props = {
             ...tabs.props,
-            tabs: [...tabs.props.tabs, tab()],
+            tabs: [...tabs.props.tabs, tab],
             // Steam falls back to its first tab for one it doesn't know
             activeTab: props?.tab === TAB_ID ? TAB_ID : tabs.props.activeTab,
           };

@@ -5,6 +5,7 @@ import { followInstalls } from "./installs";
 import { askForActionOnLaunch } from "./launch";
 import { addLibraryTab } from "./libraryPatch";
 import { SettingsPanel } from "./SettingsPanel";
+import { keepInstallState } from "./overview";
 import { loadShortcuts } from "./shortcuts";
 import { load, refresh } from "./store";
 
@@ -19,6 +20,7 @@ export default definePlugin(() => {
   const removeTab = addLibraryTab();
   const stopAsking = askForActionOnLaunch();
   const stopFollowing = followInstalls();
+  const stopKeeping = keepInstallState();
 
   start().catch((e) => console.error("[LANCommander] Could not start", e));
 
@@ -28,6 +30,7 @@ export default definePlugin(() => {
     content: <SettingsPanel />,
     icon: <FaNetworkWired />,
     onDismount() {
+      stopKeeping();
       stopFollowing();
       stopAsking();
       removeTab();

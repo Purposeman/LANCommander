@@ -60,7 +60,7 @@ export async function refresh(force = false): Promise<void> {
 
     update({ listing: listing ?? state.listing, error: error ?? null });
 
-    if (listing) await syncShortcuts(listing.games);
+    if (listing) await syncShortcuts(listing.games, listing.online);
   } catch (e) {
     console.error("[LANCommander] Could not refresh the games", e);
     update({ error: "Could not refresh the games" });

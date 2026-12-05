@@ -1,5 +1,7 @@
 import { ArtworkKind, Game, getArtwork, getSettings, getShortcuts, setShortcut, Shortcut } from "./backend";
 import { addToCollection, removeFromCollection } from "./collection";
+import { forget, setInstalled } from "./overview";
+import { setTabApps } from "./tabCollection";
 import { apps, shortcutExists, waitForSteam } from "./steam";
 
 // Steam's number for each kind of image
@@ -22,17 +24,20 @@ export const getShortcutAppId = (gameId: string): number | undefined => shortcut
 export const findGameId = (appId: number): string | undefined =>
   Object.keys(shortcuts).find((gameId) => shortcuts[gameId].appId === appId);
 
-/** Gives every installed game a Steam shortcut, and removes those of games that were uninstalled */
-export function syncShortcuts(games: Game[]): Promise<void> {
+/**
+ * Gives every game a Steam shortcut, as Unifideck does, so Steam's own library, game page and menus show
+ * them. Those of games the user no longer has are removed.
+ */
+export function syncShortcuts(games: Game[], online: boolean): Promise<void> {
   // One at a time, or a game could get two
   syncing = syncing
-    .then(() => sync(games))
+    .then(() => sync(games, online))
     .catch((e) => console.error("[LANCommander] Could not update the Steam shortcuts", e));
 
   return syncing;
 }
 
-async function sync(games: Game[]) {
+async function sync(games: Game[], online: boolean) {
   // Before Steam has loaded its library, every shortcut seems to be missing
   await waitForSteam();
 
@@ -40,15 +45,29 @@ async function sync(games: Game[]) {
 
   for (const game of games) {
     try {
-      if (game.installed) {
-        await ensureShortcut(game, runScript);
-      } else if (shortcuts[game.id]) {
-        await removeShortcut(game.id);
-      }
+      await ensureShortcut(game, runScript);
+      setInstalled(shortcuts[game.id].appId, game.installed);
+
+      // The collection holds what's installed
+      if (!game.installed) removeFromCollection(shortcuts[game.id].appId);
     } catch (e) {
       console.error(`[LANCommander] Could not update the Steam shortcut of ${game.title}`, e);
     }
   }
+
+  // Without the server, only the games in the user's own library are listed
+  const listed = new Set(games.map((game) => game.id));
+  const gone = online ? Object.keys(shortcuts).filter((id) => !listed.has(id)) : [];
+
+  for (const gameId of gone) {
+    try {
+      await removeShortcut(gameId);
+    } catch (e) {
+      console.error(`[LANCommander] Could not remove the Steam shortcut of game ${gameId}`, e);
+    }
+  }
+
+  setTabApps(games.filter((game) => shortcuts[game.id]).map((game) => shortcuts[game.id].appId));
 
   await addToCollection(
     games.filter((game) => game.installed && shortcuts[game.id]).map((game) => shortcuts[game.id].appId),
@@ -99,6 +118,8 @@ async function removeShortcut(gameId: string) {
     removeFromCollection(appId);
     apps().RemoveShortcut(appId);
   }
+
+  forget(appId);
 
   await setShortcut(gameId, null);
   delete shortcuts[gameId];
