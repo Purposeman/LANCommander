@@ -126,7 +126,7 @@ class InstallerTests(unittest.TestCase):
     setUp = BackendTests.setUp
     make_launcher = BackendTests.make_launcher
 
-    def run_installs(self, *games: str, cancel: str | None = None):
+    def run_installs(self, *games: str, cancel: str | None = None, addons: list[str] | None = None):
         target = self.make_launcher("LANCommander.AppImage", FAKE_INSTALL)
         work = self.home / "installs"
         states, finished = [], []
@@ -141,7 +141,7 @@ class InstallerTests(unittest.TestCase):
             installer = Installer(work, lambda: (target, self.home, self.data), changed, done)
 
             for game in games:
-                await installer.add(game, f"Game {game[-1]}", "/games")
+                await installer.add(game, f"Game {game[-1]}", "/games", addons)
 
             # Added twice, installed once
             await installer.add(games[0], "Again", "/games")
@@ -180,6 +180,24 @@ class InstallerTests(unittest.TestCase):
         # Cancelling the queued one before its turn
         _, finished, _ = self.run_installs(queued, running, cancel=running)
         self.assertEqual(finished, [(queued, True, None)])
+
+    def test_installs_the_mods_chosen(self):
+        ok = GAME[:-1] + "1"
+
+        _, _, arguments = self.run_installs(ok, addons=["a", "b"])
+        self.assertTrue(arguments[0].endswith(f"{ok}.json --Addons a,b"))
+
+        (self.home / "installs/arguments").unlink()
+        _, _, arguments = self.run_installs(ok, addons=[])
+        self.assertTrue(arguments[0].endswith("--Addons none"))
+
+    def test_lists_a_games_mods(self):
+        target = self.make_launcher("LANCommander.AppImage", 'echo "[{\\"id\\": \\"$3\\"}]" > "$5"')
+
+        addons = asyncio.run(launcher.game_addons(target, self.home, self.data, GAME, self.home / "addons.json"))
+
+        self.assertEqual(addons, [{"id": GAME}])
+
 
 if __name__ == "__main__":
     unittest.main()

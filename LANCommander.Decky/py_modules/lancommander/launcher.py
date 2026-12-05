@@ -151,6 +151,11 @@ async def game_saves(launcher: Path, home: Path, data_dir: Path, game_id: str, o
     return await _write_json(launcher, home, data_dir, ["Saves", "--GameId", game_id], output, timeout, "list the saves")
 
 
+async def game_addons(launcher: Path, home: Path, data_dir: Path, game_id: str, output: Path, timeout: float = 60) -> list:
+    """Runs the launcher's Addons command and returns the mods offered when installing the game"""
+    return await _write_json(launcher, home, data_dir, ["Addons", "--GameId", game_id], output, timeout, "list the mods")
+
+
 async def _run(launcher: Path, home: Path, data_dir: Path, arguments: list[str], timeout: float, what: str) -> None:
     """Runs a launcher command that fails with an exit code"""
     try:

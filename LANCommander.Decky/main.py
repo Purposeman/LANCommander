@@ -19,6 +19,7 @@ RUN_SCRIPT = RUNTIME / "run-game.sh"
 INSTALLS = RUNTIME / "installs"
 DETAILS = RUNTIME / "details"
 SAVES = RUNTIME / "saves"
+ADDONS = RUNTIME / "addons"
 
 
 def read_json(path: Path) -> dict | None:
@@ -190,14 +191,31 @@ class Plugin:
     async def get_installs(self) -> dict:
         return self.installer.state()
 
-    async def install_game(self, game_id: str, directory: str) -> None:
+    async def get_addons(self, game_id: str) -> dict:
+        """The mods offered when installing the game, with those for this platform selected"""
+        game_id = str(uuid.UUID(game_id))
+        found_launcher, data_dir = self._paths()
+
+        if not found_launcher or not data_dir:
+            return {"addons": [], "error": "The launcher wasn't found"}
+
+        try:
+            return {"addons": await launcher.game_addons(found_launcher, HOME, data_dir, game_id, ADDONS / f"{game_id}.json")}
+        except launcher.LauncherError as error:
+            decky.logger.error("%s", error)
+            return {"addons": [], "error": str(error)}
+
+    async def install_game(self, game_id: str, directory: str, addons: list[str] | None = None) -> None:
         game_id = str(uuid.UUID(game_id))
         game = self._game(game_id)
 
         if not game:
             raise ValueError("No such game")
 
-        await self.installer.add(game_id, game["title"], directory)
+        if addons is not None:
+            addons = [str(uuid.UUID(addon)) for addon in addons]
+
+        await self.installer.add(game_id, game["title"], directory, addons)
 
     async def cancel_install(self, game_id: str) -> None:
         await self.installer.cancel(str(uuid.UUID(game_id)))

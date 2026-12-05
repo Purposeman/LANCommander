@@ -40,11 +40,17 @@ class Installer:
     def state(self) -> dict:
         return {"current": self.current, "queued": [dict(item) for item in self.queue]}
 
-    async def add(self, game_id: str, title: str, directory: str) -> None:
+    async def add(self, game_id: str, title: str, directory: str, addons: list[str] | None = None) -> None:
+        """addons are the ids of the mods to install with the game; without them, those for this platform are"""
         if self._find(game_id):
             return
 
-        self.queue.append({"gameId": game_id, "title": title, "directory": directory})
+        item = {"gameId": game_id, "title": title, "directory": directory}
+
+        if addons is not None:
+            item["addons"] = list(addons)
+
+        self.queue.append(item)
         await self.on_change(self.state())
 
         if not self.runner or self.runner.done():
@@ -106,10 +112,15 @@ class Installer:
         progress.parent.mkdir(parents=True, exist_ok=True)
         progress.unlink(missing_ok=True)
 
+        arguments = ["Install", "--GameId", item["gameId"], "--InstallDirectory", item["directory"], "--Progress", str(progress)]
+
+        if "addons" in item:
+            arguments += ["--Addons", ",".join(item["addons"]) or "none"]
+
         try:
             self.process = await asyncio.create_subprocess_exec(
                 str(found_launcher),
-                "Install", "--GameId", item["gameId"], "--InstallDirectory", item["directory"], "--Progress", str(progress),
+                *arguments,
                 env=launcher.clean_environment(dict(os.environ), home, data_dir),
                 cwd=data_dir.parent,
                 stdin=asyncio.subprocess.DEVNULL,
