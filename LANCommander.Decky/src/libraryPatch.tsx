@@ -1,6 +1,7 @@
 import { routerHook } from "@decky/api";
 import { findInReactTree } from "@decky/ui";
 import { cloneElement, ReactElement, ReactNode, useEffect } from "react";
+import { addInstalledGames } from "./installedTab";
 import { refresh } from "./store";
 import { getTabCollection } from "./tabCollection";
 
@@ -117,17 +118,18 @@ export function addLibraryTab(): () => void {
         (node: any) => Array.isArray(node?.props?.tabs) && "activeTab" in node.props && "onShowTab" in node.props,
       );
 
-      if (tabs) {
-        const tab = !tabs.props.tabs.some((t: any) => t.id === TAB_ID) && makeTab(tabs.props.tabs);
+      if (tabs && !tabs.props.tabs.some((t: any) => t.id === TAB_ID)) {
+        let list = tabs.props.tabs.map(addInstalledGames);
+        const tab = makeTab(list);
 
-        if (tab) {
-          tabs.props = {
-            ...tabs.props,
-            tabs: withTab(tabs.props.tabs, tab),
-            // Steam falls back to its first tab for one it doesn't know
-            activeTab: props?.tab === TAB_ID ? TAB_ID : tabs.props.activeTab,
-          };
-        }
+        if (tab) list = withTab(list, tab);
+
+        tabs.props = {
+          ...tabs.props,
+          tabs: list,
+          // Steam falls back to its first tab for one it doesn't know
+          activeTab: props?.tab === TAB_ID ? TAB_ID : tabs.props.activeTab,
+        };
       } else if (depth > 0) {
         forEachElement(tree, (element) => {
           element.type = replaceType(element.type, depth);
