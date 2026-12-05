@@ -3349,9 +3349,9 @@ namespace LANCommander.SDK.Services
                                 }
                             }
 
-                            var executablePath = context.ExpandVariables(resolvedAction.Path, installDirectory);
+                            var executablePath = context.ExpandPath(resolvedAction.Path, installDirectory);
                             var arguments = context.ExpandVariables(resolvedAction.Arguments, installDirectory, skipSlashes: true);
-                            var workingDirectory = context.ExpandVariables(resolvedAction.WorkingDirectory, installDirectory);
+                            var workingDirectory = context.ExpandPath(resolvedAction.WorkingDirectory, installDirectory);
 
                             if (string.IsNullOrWhiteSpace(workingDirectory))
                                 workingDirectory = installDirectory;

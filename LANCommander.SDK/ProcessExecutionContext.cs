@@ -86,6 +86,17 @@ namespace LANCommander.SDK
             Variables[key] = value;
         }
 
+        /// <summary>
+        /// Expands the variables in the path of an action or server. Off Windows a <c>\\</c> is also taken as a
+        /// separator, as paths written for Windows (e.g. <c>{InstallDir}\\system\\game.exe</c>) are common.
+        /// </summary>
+        public string ExpandPath(string input, string workingDirectory)
+        {
+            var path = ExpandVariables(input, workingDirectory);
+
+            return path == null || OperatingSystem.IsWindows() ? path : path.Replace('\\', '/');
+        }
+
         public string ExpandVariables(string input, string workingDirectory, Dictionary<string, string> additionalVariables = null, bool skipSlashes = false)
         {
             try
@@ -128,7 +139,7 @@ namespace LANCommander.SDK
             var processStartInfo = new ProcessStartInfo();
             
             processStartInfo.Arguments = ExpandVariables(server.Arguments, server.WorkingDirectory, skipSlashes: true);
-            processStartInfo.FileName = ExpandVariables(server.Path, server.WorkingDirectory);
+            processStartInfo.FileName = ExpandPath(server.Path, server.WorkingDirectory);
             processStartInfo.WorkingDirectory = server.WorkingDirectory;
             processStartInfo.UseShellExecute = server.UseShellExecute;
             
@@ -207,8 +218,8 @@ namespace LANCommander.SDK
             Process = new Process();
 
             Process.StartInfo.Arguments = ExpandVariables(action.Arguments, installDirectory, skipSlashes: true);
-            Process.StartInfo.FileName = ExpandVariables(action.Path, installDirectory);
-            Process.StartInfo.WorkingDirectory = ExpandVariables(action.WorkingDirectory, installDirectory);
+            Process.StartInfo.FileName = ExpandPath(action.Path, installDirectory);
+            Process.StartInfo.WorkingDirectory = ExpandPath(action.WorkingDirectory, installDirectory);
             Process.StartInfo.UseShellExecute = true;
             
             if (OutputDataReceived != null)
