@@ -12,6 +12,8 @@ const MIN_REFRESH_INTERVAL = 60_000;
 
 let state: State = { listing: null, refreshing: false, error: null };
 let lastRefresh = 0;
+// Asked for while a refresh ran, which may have been too early to see what changed
+let refreshAgain = false;
 const listeners = new Set<(state: State) => void>();
 
 function update(changes: Partial<State>) {
@@ -43,7 +45,12 @@ export async function load(): Promise<void> {
 
 /** Asks the launcher for the games, unless it was just asked */
 export async function refresh(force = false): Promise<void> {
-  if (state.refreshing || (!force && Date.now() - lastRefresh < MIN_REFRESH_INTERVAL)) return;
+  if (state.refreshing) {
+    refreshAgain ||= force;
+    return;
+  }
+
+  if (!force && Date.now() - lastRefresh < MIN_REFRESH_INTERVAL) return;
 
   lastRefresh = Date.now();
   update({ refreshing: true });
@@ -59,5 +66,10 @@ export async function refresh(force = false): Promise<void> {
     update({ error: "Could not refresh the games" });
   } finally {
     update({ refreshing: false });
+  }
+
+  if (refreshAgain) {
+    refreshAgain = false;
+    await refresh(true);
   }
 }
