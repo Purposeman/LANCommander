@@ -17,6 +17,7 @@ namespace LANCommander.Launcher.Services
         GameService gameService,
         GameListingService gameListingService,
         InstallService installService,
+        LibraryService libraryService,
         ImportService importService,
         ProfileService profileService,
         AuthenticationClient authenticationClient,
@@ -162,22 +163,158 @@ namespace LANCommander.Launcher.Services
 
         private async Task Install(InstallCommandLineOptions options)
         {
-            Logger.LogInformation($"Downloading and installing game with ID {options.GameId}...");
+            Logger.LogInformation("Downloading and installing game with ID {GameId}...", options.GameId);
 
             try
             {
                 var game = await gameService.GetAsync(options.GameId);
 
-                await installService.Add(game, options.InstallDirectory);
-                await installService.Next();
+                // A game the user hasn't added yet is added first, as the launcher's Install button does
+                if (game == null)
+                {
+                    Logger.LogInformation("Adding game {GameId} to the library", options.GameId);
 
-                game = await gameService.GetAsync(options.GameId);
+                    await importService.ImportGameAsync(options.GameId);
+                    await libraryService.AddToLibraryAsync(options.GameId);
 
-                Logger.LogInformation($"Successfully installed {game.Title} to directory {game.InstallDirectory}");
+                    game = await gameService.GetAsync(options.GameId)
+                        ?? throw new InvalidOperationException("The game could not be added to the library");
+                }
+
+                var addons = await GetDefaultAddonsAsync(game.Id);
+
+                using (var reporting = new CancellationTokenSource())
+                using (CancelInstallOnTermination())
+                {
+                    var reporter = String.IsNullOrWhiteSpace(options.Progress)
+                        ? Task.CompletedTask
+                        : ReportInstallProgressAsync(options.Progress, reporting.Token);
+
+                    try
+                    {
+                        // Adding to the empty queue starts the install
+                        await installService.Add(game, options.InstallDirectory, addons);
+                        await installService.Next();
+                    }
+                    finally
+                    {
+                        reporting.Cancel();
+                        await reporter;
+                    }
+                }
+
+                // The queue saves the game through its own database context, so the game read here is out of date
+                var item = installService.Queue.FirstOrDefault(i => i.Id == game.Id);
+
+                if (item?.Status != InstallStatus.Complete)
+                    throw new InvalidOperationException($"{game.Title} was not installed");
+
+                Logger.LogInformation("Successfully installed {Title} to directory {InstallDirectory}", game.Title, item.InstallDirectory);
             }
             catch (Exception ex)
             {
                 Logger.LogError(ex, "Game could not be installed");
+
+                Environment.ExitCode = 1;
+            }
+        }
+
+        /// <summary>Steam and the Decky plugin stop an install by terminating this process</summary>
+        private IDisposable? CancelInstallOnTermination()
+        {
+            if (OperatingSystem.IsWindows())
+                return null;
+
+            return PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
+            {
+                var active = installService.Queue.Where(i => i.State).ToList();
+
+                if (active.Count == 0)
+                    return;
+
+                context.Cancel = true;
+
+                Logger.LogInformation("Asked to terminate, canceling the install");
+
+                foreach (var item in active)
+                    _ = installService.CancelInstallAsync(item.Id);
+            });
+        }
+
+        /// <summary>
+        /// Keeps a file with what's being installed and how far it has come, for programs that show the
+        /// progress, as the log goes to the console. Replaced whole each time, so it's never read half written.
+        /// It runs on a thread of its own, so it keeps going whatever the install does with the thread pool.
+        /// </summary>
+        private Task ReportInstallProgressAsync(string path, CancellationToken cancellationToken)
+        {
+            var temporaryPath = $"{path}.{Guid.NewGuid():N}.tmp";
+
+            void Write()
+            {
+                IInstallQueueItem[] queue;
+
+                // The queue changes as the install goes on; the next round tries again
+                try
+                {
+                    queue = installService.Queue.ToArray();
+                }
+                catch (InvalidOperationException)
+                {
+                    return;
+                }
+
+                var item = queue.FirstOrDefault(i => i.State && i.Status != InstallStatus.Queued)
+                    ?? queue.FirstOrDefault(i => i.State)
+                    ?? queue.LastOrDefault();
+
+                if (item == null)
+                    return;
+
+                var progress = new
+                {
+                    item.Title,
+                    Status = item.Status.ToString(),
+                    item.BytesDownloaded,
+                    item.TotalBytes,
+                    item.TransferSpeed,
+                };
+
+                try
+                {
+                    File.WriteAllText(temporaryPath, JsonSerializer.Serialize(progress, JsonSerializerOptions.Web));
+                    File.Move(temporaryPath, path, true);
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning(ex, "Could not write the install's progress to {Path}", path);
+                }
+            }
+
+            return Task.Factory.StartNew(() =>
+            {
+                while (!cancellationToken.WaitHandle.WaitOne(TimeSpan.FromMilliseconds(500)))
+                    Write();
+
+                Write();
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        }
+
+        /// <summary>The mods the launcher's install dialog selects at first: those meant for this computer's platform</summary>
+        private async Task<SDK.Models.Game[]?> GetDefaultAddonsAsync(Guid gameId)
+        {
+            try
+            {
+                var addons = (await gameClient.GetAddonsAsync(gameId))?.ToArray() ?? [];
+                var matches = await AddonPlatformFilter.GetMatchesAsync(gameClient, addons, Logger);
+                var selected = addons.Where(a => matches.GetValueOrDefault(a.Id) == AddonPlatformMatch.ThisPlatform).ToArray();
+
+                return selected.Length > 0 ? selected : null;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Could not get the mods of game {GameId}", gameId);
+                return null;
             }
         }
 

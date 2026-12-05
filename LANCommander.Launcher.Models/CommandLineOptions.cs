@@ -60,6 +60,9 @@ namespace LANCommander.Launcher.Models
 
         [Option("InstallDirectory", HelpText = "The directory the game folder will be extracted to")]
         public string InstallDirectory { get; set; } = "";
+
+        [Option("Progress", HelpText = "The path of a JSON file to keep up to date with the install's progress")]
+        public string Progress { get; set; } = "";
     }
 
     [Verb("Uninstall", HelpText = "Uninstall a game from the local device")]
