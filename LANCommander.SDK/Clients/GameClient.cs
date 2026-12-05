@@ -663,6 +663,44 @@ namespace LANCommander.SDK.Services
             return paths;
         }
 
+        /// <summary>
+        /// Writes the reader's current entry below <paramref name="destination"/>. Off Windows, folders and
+        /// files that already exist there in another case are written into, so a mod follows its game's casing.
+        /// </summary>
+        private async Task WriteEntryAsync(string destination, string entryKey, CancellationToken cancellationToken)
+        {
+            var options = new ExtractionOptions
+            {
+                ExtractFullPath = true,
+                Overwrite = true,
+                PreserveFileTime = true,
+            };
+
+            var entryPath = ExistingPathHelper.Resolve(destination, entryKey);
+
+            if (entryPath == entryKey)
+            {
+                await _reader.WriteEntryToDirectoryAsync(destination, options, cancellationToken);
+                return;
+            }
+
+            var root = Path.GetFullPath(destination);
+            var target = Path.GetFullPath(Path.Combine(root, entryPath));
+
+            if (!target.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                throw new IOException($"Entry {entryKey} is outside the destination directory");
+
+            if (_reader.Entry.IsDirectory)
+            {
+                Directory.CreateDirectory(target);
+                return;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(target));
+
+            await _reader.WriteEntryToFileAsync(target, options, cancellationToken);
+        }
+
         internal async Task<ExtractionResult> DownloadAndExtractArchiveAsync(Guid archiveId, Game game, string destination, CancellationToken cancellationToken = default, AppliedArchiveInfo archiveInfo = null)
         {
             if (game == null)
@@ -726,7 +764,8 @@ namespace LANCommander.SDK.Services
                     try
                     {
                         var entryKey = _reader.Entry.Key;
-                        var localFile = Path.Combine(destination, entryKey);
+                        var entryPath = ExistingPathHelper.Resolve(destination, entryKey);
+                        var localFile = Path.Combine(destination, entryPath);
 
                         fileManifest.AppendLine($"{entryKey} | {_reader.Entry.Crc.ToString("X")}");
                         files.Add(new ExtractionResult.FileEntry
@@ -738,17 +777,12 @@ namespace LANCommander.SDK.Services
                         if (!entryKey.EndsWith("/"))
                             installedFiles.Add(new InstalledArchiveFile
                             {
-                                Path = entryKey,
+                                Path = entryPath,
                                 Crc = _reader.Entry.Crc.ToString("X"),
                                 Created = !File.Exists(localFile),
                             });
 
-                        await _reader.WriteEntryToDirectoryAsync(destination, new ExtractionOptions()
-                        {
-                            ExtractFullPath = true,
-                            Overwrite = true,
-                            PreserveFileTime = true
-                        }, cancellationToken);
+                        await WriteEntryAsync(destination, entryKey, cancellationToken);
                     }
                     catch (IOException ex)
                     {
@@ -2672,7 +2706,8 @@ namespace LANCommander.SDK.Services
                     {
                         var entryKey = _reader.Entry.Key;
                         currentEntryKey = entryKey;
-                        var localFile = Path.Combine(destination, entryKey);
+                        var entryPath = ExistingPathHelper.Resolve(destination, entryKey);
+                        var localFile = Path.Combine(destination, entryPath);
 
                         fileManifest.AppendLine($"{entryKey} | {_reader.Entry.Crc.ToString("X")}");
                         files.Add(new ExtractionResult.FileEntry
@@ -2690,7 +2725,7 @@ namespace LANCommander.SDK.Services
                         if (!entryKey.EndsWith("/"))
                             installedFiles.Add(new InstalledArchiveFile
                             {
-                                Path = entryKey,
+                                Path = entryPath,
                                 Crc = _reader.Entry.Crc.ToString("X"),
                                 Created = shouldSkip || !File.Exists(localFile),
                             });
@@ -2700,12 +2735,7 @@ namespace LANCommander.SDK.Services
                             if (!entryKey.EndsWith("/") && !File.Exists(localFile))
                                 createdFiles.Add(localFile);
 
-                            await _reader.WriteEntryToDirectoryAsync(destination, new ExtractionOptions()
-                            {
-                                ExtractFullPath = true,
-                                Overwrite = true,
-                                PreserveFileTime = true
-                            }, cancellationToken);
+                            await WriteEntryAsync(destination, entryKey, cancellationToken);
                         }
                         else // Skip to next entry
                             try
@@ -3843,12 +3873,7 @@ namespace LANCommander.SDK.Services
                     {
                         if (wanted.Contains(InstallHistoryHelper.NormalizePath(_reader.Entry.Key)))
                         {
-                            await _reader.WriteEntryToDirectoryAsync(installDirectory, new ExtractionOptions
-                            {
-                                ExtractFullPath = true,
-                                Overwrite = true,
-                                PreserveFileTime = true,
-                            }, cancellationToken);
+                            await WriteEntryAsync(installDirectory, _reader.Entry.Key, cancellationToken);
                         }
                         else // Skip to next entry
                             try
