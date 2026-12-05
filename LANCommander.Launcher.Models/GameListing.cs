@@ -66,6 +66,25 @@ namespace LANCommander.Launcher.Models
         public List<string> Publishers { get; set; } = [];
         public List<string> Genres { get; set; } = [];
         public List<string> Platforms { get; set; } = [];
+        public List<string> Collections { get; set; } = [];
         public List<GameListingMedia> Screenshots { get; set; } = [];
+        public List<GameDetailsVideo> Videos { get; set; } = [];
+    }
+
+    public class GameDetailsVideo
+    {
+        public Guid Id { get; set; }
+        public string? Name { get; set; }
+
+        /// <summary>Where the server streams it from, which takes range requests</summary>
+        public string StreamUrl { get; set; } = "";
+    }
+
+    /// <summary>A save on the server, as the Saves command lists it</summary>
+    public class GameListingSave
+    {
+        public Guid Id { get; set; }
+        public DateTime CreatedOn { get; set; }
+        public long Size { get; set; }
     }
 }

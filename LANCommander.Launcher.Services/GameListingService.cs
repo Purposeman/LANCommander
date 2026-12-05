@@ -21,6 +21,7 @@ namespace LANCommander.Launcher.Services
         DepotClient depotClient,
         GameClient gameClient,
         MediaClient mediaClient,
+        CollectionAccessService collectionAccessService,
         SettingsProvider<Settings.Settings> settingsProvider) : BaseService(logger)
     {
         public async Task<GameListing> GetAsync()
@@ -58,9 +59,15 @@ namespace LANCommander.Launcher.Services
                     var game = await gameClient.GetAsync(gameId);
 
                     if (game != null)
+                    {
+                        var visibleCollections = await collectionAccessService.GetVisibleCollectionNamesAsync();
+
                         return BuildDetails(game.Id, game.Title, game.Description, game.ReleasedOn,
                             game.Developers?.Select(c => c.Name), game.Publishers?.Select(c => c.Name),
-                            game.Genres?.Select(g => g.Name), game.Platforms?.Select(p => p.Name), game.Media);
+                            game.Genres?.Select(g => g.Name), game.Platforms?.Select(p => p.Name),
+                            game.Collections?.Select(c => c.Name).Where(n => CollectionAccessService.IsVisible(n, visibleCollections)),
+                            game.Media);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -76,14 +83,18 @@ namespace LANCommander.Launcher.Services
                 .Include(g => g.Publishers)
                 .Include(g => g.Genres)
                 .Include(g => g.Platforms)
+                .Include(g => g.Collections)
                 .FirstOrDefaultAsync(g => g.Id == gameId);
 
             return local == null ? null : BuildDetails(local.Id, local.Title, local.Description, local.ReleasedOn,
                 local.Developers?.Select(c => c.Name), local.Publishers?.Select(c => c.Name),
                 local.Genres?.Select(g => g.Name), local.Platforms?.Select(p => p.Name),
+                // Only those the user may see are kept in the local library
+                local.Collections?.Select(c => c.Name),
                 local.Media?.Select(m => new SDK.Models.Media
                 {
                     Id = m.Id,
+                    Name = m.Name,
                     FileId = m.FileId,
                     Crc32 = m.Crc32,
                     MimeType = m.MimeType,
@@ -101,6 +112,7 @@ namespace LANCommander.Launcher.Services
             IEnumerable<string>? publishers,
             IEnumerable<string>? genres,
             IEnumerable<string>? platforms,
+            IEnumerable<string>? collections,
             IEnumerable<SDK.Models.Media>? media)
         {
             static List<string> Names(IEnumerable<string>? names)
@@ -117,10 +129,17 @@ namespace LANCommander.Launcher.Services
                 Publishers = Names(publishers),
                 Genres = Names(genres),
                 Platforms = Names(platforms),
+                Collections = Names(collections),
                 Screenshots = (media ?? [])
                     .Where(m => m.Type == MediaType.Screenshot)
                     .OrderBy(m => m.SortOrder)
                     .Select(ToListingMedia)
+                    .ToList(),
+                // Streamed from the server, so only while connected
+                Videos = !connectionClient.HasServerAddress() ? [] : (media ?? [])
+                    .Where(m => m.Type == MediaType.Video)
+                    .OrderBy(m => m.SortOrder)
+                    .Select(m => new GameDetailsVideo { Id = m.Id, Name = m.Name, StreamUrl = mediaClient.GetAbsoluteStreamUrl(m) })
                     .ToList(),
             };
         }
