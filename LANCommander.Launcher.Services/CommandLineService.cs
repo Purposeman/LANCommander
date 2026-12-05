@@ -38,6 +38,7 @@ namespace LANCommander.Launcher.Services
                 <
                     RunScriptCommandLineOptions,
                     InstallCommandLineOptions,
+                    AddonsCommandLineOptions,
                     UninstallCommandLineOptions,
                     RunCommandLineOptions,
                     SyncCommandLineOptions,
@@ -55,6 +56,7 @@ namespace LANCommander.Launcher.Services
 
             await result.WithParsedAsync<RunScriptCommandLineOptions>(RunScript);
             await result.WithParsedAsync<InstallCommandLineOptions>(Install);
+            await result.WithParsedAsync<AddonsCommandLineOptions>(Addons);
             await result.WithParsedAsync<UninstallCommandLineOptions>(Uninstall);
             await result.WithParsedAsync<RunCommandLineOptions>(Run);
             await result.WithParsedAsync<SyncCommandLineOptions>(Sync);
@@ -188,7 +190,9 @@ namespace LANCommander.Launcher.Services
                         ?? throw new InvalidOperationException("The game could not be added to the library");
                 }
 
-                var addons = await GetDefaultAddonsAsync(game.Id);
+                var addons = options.Addons == null
+                    ? await GetDefaultAddonsAsync(game.Id)
+                    : await GetChosenAddonsAsync(game.Id, options.Addons);
 
                 using (var reporting = new CancellationTokenSource())
                 using (CancelInstallOnTermination())
@@ -308,6 +312,63 @@ namespace LANCommander.Launcher.Services
         }
 
         /// <summary>The mods the launcher's install dialog selects at first: those meant for this computer's platform</summary>
+        /// <summary>The mods given by --Addons, of those the game has</summary>
+        private async Task<SDK.Models.Game[]?> GetChosenAddonsAsync(Guid gameId, string chosen)
+        {
+            var ids = chosen.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(id => Guid.TryParse(id, out var guid) ? guid : Guid.Empty)
+                .Where(id => id != Guid.Empty)
+                .ToHashSet();
+
+            if (ids.Count == 0)
+                return null;
+
+            var addons = (await gameClient.GetAddonsAsync(gameId))?.Where(a => ids.Contains(a.Id)).ToArray() ?? [];
+
+            if (addons.Length < ids.Count)
+                Logger.LogWarning("{Missing} of the mods given aren't mods of game {GameId}", ids.Count - addons.Length, gameId);
+
+            return addons.Length > 0 ? addons : null;
+        }
+
+        /// <summary>
+        /// Writes the mods offered when installing the game, as the launcher's install dialog offers them: those
+        /// only for another platform are left out, and those for this one are selected.
+        /// </summary>
+        private async Task Addons(AddonsCommandLineOptions options)
+        {
+            try
+            {
+                var addons = (await gameClient.GetAddonsAsync(options.GameId))?.ToArray() ?? [];
+                var matches = await AddonPlatformFilter.GetMatchesAsync(gameClient, addons, Logger);
+
+                var offered = addons
+                    .Where(a => matches.GetValueOrDefault(a.Id) != AddonPlatformMatch.OtherPlatform)
+                    .OrderBy(a => a.Type)
+                    .ThenBy(a => a.Title ?? string.Empty)
+                    .Select(a => new
+                    {
+                        a.Id,
+                        Title = a.Title ?? "Unknown",
+                        Type = a.Type.ToString(),
+                        Selected = matches.GetValueOrDefault(a.Id) == AddonPlatformMatch.ThisPlatform,
+                    })
+                    .ToList();
+
+                var temporaryPath = $"{options.Output}.{Guid.NewGuid():N}.tmp";
+
+                await File.WriteAllTextAsync(temporaryPath, JsonSerializer.Serialize(offered, JsonSerializerOptions.Web));
+
+                File.Move(temporaryPath, options.Output, true);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Could not list the mods of game {GameId}", options.GameId);
+
+                Environment.ExitCode = 1;
+            }
+        }
+
         private async Task<SDK.Models.Game[]?> GetDefaultAddonsAsync(Guid gameId)
         {
             try

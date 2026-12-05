@@ -63,6 +63,19 @@ namespace LANCommander.Launcher.Models
 
         [Option("Progress", HelpText = "The path of a JSON file to keep up to date with the install's progress")]
         public string Progress { get; set; } = "";
+
+        [Option("Addons", HelpText = "The GUIDs of the mods to install, separated by commas, or none. Without it, the mods for this computer's platform are installed")]
+        public string? Addons { get; set; }
+    }
+
+    [Verb("Addons", HelpText = "Write the mods offered when installing a game, and which are selected by default, to a JSON file")]
+    public class AddonsCommandLineOptions
+    {
+        [Option("GameId", HelpText = "The GUID of the game", Required = true)]
+        public Guid GameId { get; set; }
+
+        [Option("Output", HelpText = "The path of the JSON file to write", Required = true)]
+        public string Output { get; set; }
     }
 
     [Verb("Uninstall", HelpText = "Uninstall a game from the local device")]
