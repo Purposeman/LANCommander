@@ -37,7 +37,15 @@ export interface GameDetails {
   publishers: string[];
   genres: string[];
   platforms: string[];
+  collections: string[];
   screenshots: Media[];
+  videos: { id: string; name: string | null; streamUrl: string }[];
+}
+
+export interface SaveInfo {
+  id: string;
+  createdOn: string;
+  size: number;
 }
 
 export interface InstallItem {
@@ -96,3 +104,6 @@ export const installGame = callable<[gameId: string, directory: string], void>("
 export const cancelInstall = callable<[gameId: string], void>("cancel_install");
 export const getDetails = callable<[gameId: string, fresh: boolean], { details: GameDetails | null; error?: string }>("get_details");
 export const getScreenshot = callable<[gameId: string, index: number, large: boolean], Image | null>("get_screenshot");
+export const getSaves = callable<[gameId: string], { saves: SaveInfo[]; error?: string }>("get_saves");
+export const restoreSave = callable<[gameId: string, saveId: string], { error?: string }>("restore_save");
+export const getVideoUrl = callable<[gameId: string, index: number], string | null>("get_video_url");
