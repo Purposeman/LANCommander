@@ -107,3 +107,4 @@ export const getScreenshot = callable<[gameId: string, index: number, large: boo
 export const getSaves = callable<[gameId: string], { saves: SaveInfo[]; error?: string }>("get_saves");
 export const restoreSave = callable<[gameId: string, saveId: string], { error?: string }>("restore_save");
 export const getVideoUrl = callable<[gameId: string, index: number], string | null>("get_video_url");
+export const uninstallGame = callable<[gameId: string], { error?: string }>("uninstall_game");

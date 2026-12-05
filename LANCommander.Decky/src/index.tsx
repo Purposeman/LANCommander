@@ -6,6 +6,7 @@ import { installFromSteam } from "./installHook";
 import { followInstalls } from "./installs";
 import { askForActionOnLaunch } from "./launch";
 import { addLibraryTab } from "./libraryPatch";
+import { addUninstallToMenu } from "./menuPatch";
 import { SettingsPanel } from "./SettingsPanel";
 import { keepInstallState } from "./overview";
 import { loadShortcuts } from "./shortcuts";
@@ -25,6 +26,7 @@ export default definePlugin(() => {
   const stopKeeping = keepInstallState();
   const stopInstalling = installFromSteam();
   const removeInfo = addGameInfo();
+  const removeUninstall = addUninstallToMenu();
 
   start().catch((e) => console.error("[LANCommander] Could not start", e));
 
@@ -34,6 +36,7 @@ export default definePlugin(() => {
     content: <SettingsPanel />,
     icon: <FaNetworkWired />,
     onDismount() {
+      removeUninstall();
       removeInfo();
       stopInstalling();
       stopKeeping();
