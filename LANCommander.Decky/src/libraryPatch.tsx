@@ -24,24 +24,37 @@ function Refreshing({ children }: { children: ReactNode }) {
  * filtered and opened as all others are
  */
 function makeTab(tabs: any[]): any {
-  const allGames = tabs.find((t) => t.id === "AllGames");
   const collection = getTabCollection();
-  const provider = allGames?.content;
-  const grid = provider?.props?.children;
 
-  if (!collection || !grid?.props?.collection) return null;
+  // Steam's own tabs first, as Unifideck replaces All Games with its own
+  const rank = (tab: any) => ["AllGames", "Favorites"].indexOf(tab.id) >>> 0;
+  const source = [...tabs]
+    .sort((a, b) => rank(a) - rank(b))
+    .map((tab) => ({ tab, grid: findInReactTree(tab.content, (n: any) => n?.props?.collection && "eSortBy" in n.props) }))
+    .find(({ grid }) => grid);
+
+  if (!collection || !source) {
+    console.warn("[LANCommander] Steam's library grid wasn't found, so the tab can't be added");
+    return null;
+  }
+
+  const { tab, grid } = source;
+
+  // The provider gives the grid its label
+  const provider = findInReactTree(tab.content, (n: any) => n?.props?.value && "label" in n.props.value && n.props.children);
+  const content = cloneElement(grid, { collection });
 
   return {
-    ...allGames,
+    ...tab,
     id: TAB_ID,
     title: TITLE,
     content: (
       <Refreshing>
-        {cloneElement(provider, { value: { ...provider.props.value, label: TITLE } }, cloneElement(grid, { collection }))}
+        {provider ? cloneElement(provider, { value: { ...provider.props.value, label: TITLE } }, content) : content}
       </Refreshing>
     ),
     renderTabAddon: () => {
-      const count = allGames.renderTabAddon?.();
+      const count = tab.renderTabAddon?.();
       return count?.props?.collection ? cloneElement(count, { collection }) : null;
     },
   };
