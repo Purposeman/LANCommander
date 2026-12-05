@@ -60,6 +60,21 @@ function makeTab(tabs: any[]): any {
   };
 }
 
+// Steam's tab of games outside Steam, and Unifideck's, which the tab goes before
+const NON_STEAM_TABS = ["unifideck-nonsteam", "DesktopApps"];
+
+/** Before the Non-Steam tab, or else after Unifideck's tabs, or else last */
+function withTab(tabs: any[], tab: any): any[] {
+  let index = tabs.findIndex((t) => NON_STEAM_TABS.includes(t?.id));
+
+  if (index < 0) {
+    const lastUnifideck = tabs.map((t) => String(t?.id).startsWith("unifideck-")).lastIndexOf(true);
+    index = lastUnifideck < 0 ? tabs.length : lastUnifideck + 1;
+  }
+
+  return [...tabs.slice(0, index), tab, ...tabs.slice(index)];
+}
+
 /**
  * Adds a tab to Steam's library. Its tabs are made inside components that can't be reached from the
  * outside, so those on the way there are replaced with ones that render the original and change the result.
@@ -108,7 +123,7 @@ export function addLibraryTab(): () => void {
         if (tab) {
           tabs.props = {
             ...tabs.props,
-            tabs: [...tabs.props.tabs, tab],
+            tabs: withTab(tabs.props.tabs, tab),
             // Steam falls back to its first tab for one it doesn't know
             activeTab: props?.tab === TAB_ID ? TAB_ID : tabs.props.activeTab,
           };
