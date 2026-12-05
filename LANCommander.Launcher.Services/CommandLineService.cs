@@ -41,6 +41,7 @@ namespace LANCommander.Launcher.Services
                     RunCommandLineOptions,
                     SyncCommandLineOptions,
                     ListCommandLineOptions,
+                    DetailsCommandLineOptions,
                     ImportCommandLineOptions,
                     ExportCommandLineOptions,
                     UploadCommandLineOptions,
@@ -55,6 +56,7 @@ namespace LANCommander.Launcher.Services
             await result.WithParsedAsync<RunCommandLineOptions>(Run);
             await result.WithParsedAsync<SyncCommandLineOptions>(Sync);
             await result.WithParsedAsync<ListCommandLineOptions>(List);
+            await result.WithParsedAsync<DetailsCommandLineOptions>(Details);
             await result.WithParsedAsync<ImportCommandLineOptions>(Import);
             await result.WithParsedAsync<ExportCommandLineOptions>(Export);
             await result.WithParsedAsync<UploadCommandLineOptions>(Upload);
@@ -428,6 +430,28 @@ namespace LANCommander.Launcher.Services
             catch (Exception ex)
             {
                 Logger.LogError(ex, "Could not list games");
+
+                Environment.ExitCode = 1;
+            }
+        }
+
+        private async Task Details(DetailsCommandLineOptions options)
+        {
+            try
+            {
+                var details = await gameListingService.GetDetailsAsync(options.GameId)
+                    ?? throw new InvalidOperationException($"There is no game with ID {options.GameId}");
+
+                // Moved into place once complete, as with List
+                var temporaryPath = $"{options.Output}.{Guid.NewGuid():N}.tmp";
+
+                await File.WriteAllTextAsync(temporaryPath, JsonSerializer.Serialize(details, JsonSerializerOptions.Web));
+
+                File.Move(temporaryPath, options.Output, true);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Could not get the details of game {GameId}", options.GameId);
 
                 Environment.ExitCode = 1;
             }

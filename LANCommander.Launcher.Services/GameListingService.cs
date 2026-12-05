@@ -48,6 +48,83 @@ namespace LANCommander.Launcher.Services
             return listing;
         }
 
+        /// <summary>From the server, which has every game, or else from the local library</summary>
+        public async Task<GameDetails?> GetDetailsAsync(Guid gameId)
+        {
+            if (connectionClient.IsConnected())
+            {
+                try
+                {
+                    var game = await gameClient.GetAsync(gameId);
+
+                    if (game != null)
+                        return BuildDetails(game.Id, game.Title, game.Description, game.ReleasedOn,
+                            game.Developers?.Select(c => c.Name), game.Publishers?.Select(c => c.Name),
+                            game.Genres?.Select(g => g.Name), game.Platforms?.Select(p => p.Name), game.Media);
+                }
+                catch (Exception ex)
+                {
+                    Logger?.LogWarning(ex, "Could not get game {GameId} from the server, using the local library", gameId);
+                }
+            }
+
+            var local = await dbContext.Games
+                .AsNoTracking()
+                .AsSplitQuery()
+                .Include(g => g.Media)
+                .Include(g => g.Developers)
+                .Include(g => g.Publishers)
+                .Include(g => g.Genres)
+                .Include(g => g.Platforms)
+                .FirstOrDefaultAsync(g => g.Id == gameId);
+
+            return local == null ? null : BuildDetails(local.Id, local.Title, local.Description, local.ReleasedOn,
+                local.Developers?.Select(c => c.Name), local.Publishers?.Select(c => c.Name),
+                local.Genres?.Select(g => g.Name), local.Platforms?.Select(p => p.Name),
+                local.Media?.Select(m => new SDK.Models.Media
+                {
+                    Id = m.Id,
+                    FileId = m.FileId,
+                    Crc32 = m.Crc32,
+                    MimeType = m.MimeType,
+                    Type = m.Type,
+                    SortOrder = m.SortOrder,
+                }));
+        }
+
+        private GameDetails BuildDetails(
+            Guid id,
+            string title,
+            string? description,
+            DateTime? releasedOn,
+            IEnumerable<string>? developers,
+            IEnumerable<string>? publishers,
+            IEnumerable<string>? genres,
+            IEnumerable<string>? platforms,
+            IEnumerable<SDK.Models.Media>? media)
+        {
+            static List<string> Names(IEnumerable<string>? names)
+                => (names ?? []).Where(n => !String.IsNullOrWhiteSpace(n)).Distinct().ToList();
+
+            return new GameDetails
+            {
+                Id = id,
+                Title = title,
+                Description = description,
+                // The server's default for an unknown date
+                ReleasedOn = releasedOn is { Year: > 1 } ? releasedOn : null,
+                Developers = Names(developers),
+                Publishers = Names(publishers),
+                Genres = Names(genres),
+                Platforms = Names(platforms),
+                Screenshots = (media ?? [])
+                    .Where(m => m.Type == MediaType.Screenshot)
+                    .OrderBy(m => m.SortOrder)
+                    .Select(ToListingMedia)
+                    .ToList(),
+            };
+        }
+
         private async Task<List<GameListingAction>> GetPlayActionsAsync(Guid gameId, string? installDirectory)
         {
             if (String.IsNullOrWhiteSpace(installDirectory))

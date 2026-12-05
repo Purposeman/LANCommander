@@ -92,6 +92,16 @@ namespace LANCommander.Launcher.Models
         public string Output { get; set; }
     }
 
+    [Verb("Details", HelpText = "Write a game's description, screenshots and other details to a JSON file")]
+    public class DetailsCommandLineOptions
+    {
+        [Option("GameId", HelpText = "The GUID of the game", Required = true)]
+        public Guid GameId { get; set; }
+
+        [Option("Output", HelpText = "The path of the JSON file to write", Required = true)]
+        public string Output { get; set; }
+    }
+
     [Verb("Import", HelpText = "Upload and import a game/redistributable/server to the server (Admin Only)")]
     public class ImportCommandLineOptions
     {

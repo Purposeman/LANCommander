@@ -48,7 +48,7 @@ class Program
 
     private static readonly string[] CliVerbs =
     [
-        "RunScript", "Install", "Uninstall", "Run", "Sync", "List",
+        "RunScript", "Install", "Uninstall", "Run", "Sync", "List", "Details",
         "Import", "Export", "Upload", "Login", "Logout", "ChangeAlias"
     ];
 

@@ -54,4 +54,18 @@ namespace LANCommander.Launcher.Models
         /// <summary>A smaller version of the image on the server</summary>
         public string? ThumbnailUrl { get; set; }
     }
+
+    /// <summary>What the Details command writes about one game, for its page in other programs</summary>
+    public class GameDetails
+    {
+        public Guid Id { get; set; }
+        public string Title { get; set; } = "";
+        public string? Description { get; set; }
+        public DateTime? ReleasedOn { get; set; }
+        public List<string> Developers { get; set; } = [];
+        public List<string> Publishers { get; set; } = [];
+        public List<string> Genres { get; set; } = [];
+        public List<string> Platforms { get; set; } = [];
+        public List<GameListingMedia> Screenshots { get; set; } = [];
+    }
 }
