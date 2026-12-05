@@ -72,6 +72,14 @@ export interface InstallDirectory {
   free: number | null;
 }
 
+export interface Addon {
+  id: string;
+  title: string;
+  type: string;
+  /** Meant for this computer's platform, and so selected to begin with */
+  selected: boolean;
+}
+
 export interface Image {
   type: "png" | "jpg";
   data: string;
@@ -100,7 +108,8 @@ export const setShortcut = callable<[gameId: string, shortcut: Shortcut | null],
 export const chooseAction = callable<[gameId: string, actionId: string], void>("choose_action");
 export const getInstallDirectories = callable<[], InstallDirectory[]>("get_install_directories");
 export const getInstalls = callable<[], Installs>("get_installs");
-export const installGame = callable<[gameId: string, directory: string], void>("install_game");
+export const getAddons = callable<[gameId: string], { addons: Addon[]; error?: string }>("get_addons");
+export const installGame = callable<[gameId: string, directory: string, addons: string[] | null], void>("install_game");
 export const cancelInstall = callable<[gameId: string], void>("cancel_install");
 export const getDetails = callable<[gameId: string, fresh: boolean], { details: GameDetails | null; error?: string }>("get_details");
 export const getScreenshot = callable<[gameId: string, index: number, large: boolean], Image | null>("get_screenshot");

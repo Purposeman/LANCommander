@@ -1,21 +1,42 @@
-import { DialogButton, Focusable, ModalRoot, showModal, SteamSpinner } from "@decky/ui";
+import { DialogButton, Focusable, ModalRoot, showModal, SteamSpinner, ToggleField } from "@decky/ui";
 import { toaster } from "@decky/api";
 import { useEffect, useState } from "react";
-import { Game, getInstallDirectories, installGame, InstallDirectory } from "./backend";
+import { Addon, Game, getAddons, getInstallDirectories, installGame, InstallDirectory } from "./backend";
 import { formatBytes, getInstallState } from "./installs";
 
 function InstallDialog({ game, closeModal }: { game: Game; closeModal?: () => void }) {
   const [directories, setDirectories] = useState<InstallDirectory[] | null>(null);
+  // Null until known. Without a list of them, the launcher installs the mods for this platform itself.
+  const [addons, setAddons] = useState<Addon[] | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     getInstallDirectories().then(setDirectories, () => setDirectories([]));
-  }, []);
+    getAddons(game.id).then(
+      (result) => {
+        setAddons(result.error ? [] : result.addons);
+        setSelected(new Set(result.addons.filter((a) => a.selected).map((a) => a.id)));
+      },
+      () => setAddons([]),
+    );
+  }, [game.id]);
+
+  function toggle(addon: Addon, on: boolean) {
+    setSelected((current) => {
+      const next = new Set(current);
+
+      if (on) next.add(addon.id);
+      else next.delete(addon.id);
+
+      return next;
+    });
+  }
 
   async function install(directory: string) {
     closeModal?.();
 
     try {
-      await installGame(game.id, directory);
+      await installGame(game.id, directory, addons && addons.length > 0 ? [...selected] : null);
     } catch (e) {
       console.error(`[LANCommander] Could not install ${game.title}`, e);
       toaster.toast({ title: game.title, body: "Could not start the install" });
@@ -25,12 +46,27 @@ function InstallDialog({ game, closeModal }: { game: Game; closeModal?: () => vo
   return (
     <ModalRoot closeModal={closeModal}>
       <div style={{ fontSize: "1.4em", fontWeight: "bold", marginBottom: "0.5em" }}>Install {game.title}</div>
-      {directories === null ? (
+      {directories === null || addons === null ? (
         <SteamSpinner />
       ) : directories.length === 0 ? (
         <div>No install folders are set. Add one in the LANCommander launcher's settings.</div>
       ) : (
         <>
+          {addons.length > 0 && (
+            <div style={{ marginBottom: "1em" }}>
+              <div style={{ marginBottom: "0.5em", opacity: 0.7 }}>Mods and expansions to install with it</div>
+              {addons.map((addon) => (
+                <ToggleField
+                  key={addon.id}
+                  label={addon.title}
+                  description={addon.type}
+                  checked={selected.has(addon.id)}
+                  onChange={(on) => toggle(addon, on)}
+                  bottomSeparator="none"
+                />
+              ))}
+            </div>
+          )}
           <div style={{ marginBottom: "1em", opacity: 0.7 }}>Choose where to install it</div>
           <Focusable style={{ display: "flex", flexDirection: "column", gap: "0.5em" }}>
             {directories.map((directory) => (
