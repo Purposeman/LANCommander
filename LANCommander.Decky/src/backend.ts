@@ -80,6 +80,18 @@ export interface Addon {
   selected: boolean;
 }
 
+/** The launcher's question which save to use, as a game starts and the server's differs from this computer's */
+export interface SavePrompt {
+  gameId: string;
+  gameTitle: string;
+  latestSaveId: string;
+  latestSaveCreatedOn: string;
+  /** When the save this computer last synced was made, or null if it hasn't synced one */
+  localSaveCreatedOn: string | null;
+  /** When the save files here were last changed */
+  localFilesModifiedOn: string | null;
+}
+
 export interface Image {
   type: "png" | "jpg";
   data: string;
@@ -115,5 +127,8 @@ export const getDetails = callable<[gameId: string, fresh: boolean], { details: 
 export const getScreenshot = callable<[gameId: string, index: number, large: boolean], Image | null>("get_screenshot");
 export const getSaves = callable<[gameId: string], { saves: SaveInfo[]; error?: string }>("get_saves");
 export const restoreSave = callable<[gameId: string, saveId: string], { error?: string }>("restore_save");
+export const getSavePrompts = callable<[], SavePrompt[]>("get_save_prompts");
+export const savePromptShown = callable<[gameId: string], void>("save_prompt_shown");
+export const answerSavePrompt = callable<[gameId: string, useServer: boolean], void>("answer_save_prompt");
 export const getVideoUrl = callable<[gameId: string, index: number], string | null>("get_video_url");
 export const uninstallGame = callable<[gameId: string], { error?: string }>("uninstall_game");
