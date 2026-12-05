@@ -34,11 +34,24 @@ class Plugin:
         self.listing = read_json(LISTING)
         self.refreshing = asyncio.Lock()
         self.installer = Installer(INSTALLS, self._install_paths, self._installs_changed, self._install_finished)
+        self.videos = None
+
+        try:
+            from lancommander.videos import VideoServer
+
+            self.videos = VideoServer()
+            await self.videos.start()
+        except Exception as error:  # Without it the videos can't be played, and nothing else is missing
+            decky.logger.error("Could not start the video server: %s", error)
+            self.videos = None
 
         self._write_run_script()
 
     async def _unload(self):
         await self.installer.stop()
+
+        if self.videos:
+            await self.videos.stop()
 
     def _paths(self) -> tuple[Path | None, Path | None]:
         """The launcher and its data directory, as chosen by the user or else found"""
@@ -249,3 +262,13 @@ class Plugin:
         except launcher.LauncherError as error:
             decky.logger.error("%s", error)
             return {"error": str(error)}
+
+    async def get_video_url(self, game_id: str, index: int) -> str | None:
+        """An address on this computer Steam can play the video from"""
+        details = read_json(DETAILS / f"{str(uuid.UUID(game_id))}.json") or {}
+        videos = details.get("videos") or []
+
+        if not self.videos or not 0 <= index < len(videos):
+            return None
+
+        return self.videos.url_for(videos[index]["streamUrl"])
