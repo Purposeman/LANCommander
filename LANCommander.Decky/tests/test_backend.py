@@ -87,6 +87,15 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(details, {"title": GAME})
         self.assertEqual(json.loads(output.read_text()), details)
 
+    def test_restores_a_save(self):
+        target = self.make_launcher("LANCommander.AppImage", 'echo "$*" > "$HOME/args"; [ "$5" = good ]')
+
+        asyncio.run(launcher.restore_save(target, self.home, self.data, GAME, "good"))
+        self.assertEqual((self.home / "args").read_text().strip(), f"RestoreSave --GameId {GAME} --SaveId good")
+
+        with self.assertRaisesRegex(launcher.LauncherError, "could not be restored"):
+            asyncio.run(launcher.restore_save(target, self.home, self.data, GAME, "bad"))
+
     def test_artwork_is_read_from_the_launcher(self):
         path = self.home / "image"
         path.write_bytes(PNG + b"data")

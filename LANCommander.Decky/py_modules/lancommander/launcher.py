@@ -144,3 +144,33 @@ async def list_games(launcher: Path, home: Path, data_dir: Path, output: Path, t
 async def game_details(launcher: Path, home: Path, data_dir: Path, game_id: str, output: Path, timeout: float = 60) -> dict:
     """Runs the launcher's Details command and returns what it wrote"""
     return await _write_json(launcher, home, data_dir, ["Details", "--GameId", game_id], output, timeout, "get the game's details")
+
+
+async def game_saves(launcher: Path, home: Path, data_dir: Path, game_id: str, output: Path, timeout: float = 60) -> list:
+    """Runs the launcher's Saves command and returns what it wrote"""
+    return await _write_json(launcher, home, data_dir, ["Saves", "--GameId", game_id], output, timeout, "list the saves")
+
+
+async def restore_save(launcher: Path, home: Path, data_dir: Path, game_id: str, save_id: str, timeout: float = 300) -> None:
+    """Runs the launcher's RestoreSave command, which backs up the save there before replacing it"""
+    try:
+        process = await asyncio.create_subprocess_exec(
+            str(launcher), "RestoreSave", "--GameId", game_id, "--SaveId", save_id,
+            env=clean_environment(dict(os.environ), home, data_dir),
+            cwd=data_dir.parent,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+    except OSError as error:
+        raise LauncherError(f"Could not start the launcher: {error.strerror}") from error
+
+    try:
+        code = await asyncio.wait_for(process.wait(), timeout)
+    except asyncio.TimeoutError:
+        process.kill()
+        await process.wait()
+        raise LauncherError("The launcher took too long to restore the save") from None
+
+    if code:
+        raise LauncherError("The save could not be restored. See the launcher's log.")

@@ -18,6 +18,7 @@ CHOICES = RUNTIME / "choices"
 RUN_SCRIPT = RUNTIME / "run-game.sh"
 INSTALLS = RUNTIME / "installs"
 DETAILS = RUNTIME / "details"
+SAVES = RUNTIME / "saves"
 
 
 def read_json(path: Path) -> dict | None:
@@ -221,3 +222,30 @@ class Plugin:
         read = images.read_artwork if large else images.read_thumbnail
 
         return images.encode(await asyncio.to_thread(read, screenshots[index], IMAGES))
+
+    async def get_saves(self, game_id: str) -> dict:
+        """The user's saves of the game on the server, newest first"""
+        game_id = str(uuid.UUID(game_id))
+        found_launcher, data_dir = self._paths()
+
+        if not found_launcher or not data_dir:
+            return {"saves": [], "error": "The launcher wasn't found"}
+
+        try:
+            return {"saves": await launcher.game_saves(found_launcher, HOME, data_dir, game_id, SAVES / f"{game_id}.json")}
+        except launcher.LauncherError as error:
+            decky.logger.error("%s", error)
+            return {"saves": [], "error": str(error)}
+
+    async def restore_save(self, game_id: str, save_id: str) -> dict:
+        found_launcher, data_dir = self._paths()
+
+        if not found_launcher or not data_dir:
+            return {"error": "The launcher wasn't found"}
+
+        try:
+            await launcher.restore_save(found_launcher, HOME, data_dir, str(uuid.UUID(game_id)), str(uuid.UUID(save_id)))
+            return {}
+        except launcher.LauncherError as error:
+            decky.logger.error("%s", error)
+            return {"error": str(error)}
