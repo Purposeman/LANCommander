@@ -1,5 +1,4 @@
 import {
-  createReactTreePatcher,
   DialogButton,
   afterPatch,
   findInReactTree,
@@ -200,50 +199,63 @@ export function GameInfo({ appId }: { appId: number }) {
   );
 }
 
-/** Adds the game's information from LANCommander to Steam's page for each of its shortcuts */
+/** Puts the game's information right below the play bar, above Steam's own sections */
+function addInfo(rendered: any, appId: number): any {
+  // Only the plugin's own games get it
+  if (!findGameId(appId)) return rendered;
+
+  // The play bar is the first of the sections, which all get the page's details
+  const isPlayBar = (child: any) => child?.props?.setSections && child?.props?.overview;
+  const children = findInReactTree(
+    rendered,
+    (n: any) => Array.isArray(n?.props?.children) && n.props.children.some(isPlayBar),
+  )?.props?.children;
+
+  if (children && !children.some((child: any) => child?.key === "lancommander-info")) {
+    children.splice(children.findIndex(isPlayBar) + 1, 0, <GameInfo key="lancommander-info" appId={appId} />);
+  }
+
+  return rendered;
+}
+
+// The same component has to get the same replacement every time, or React starts it over
+const replacements = new WeakMap<Function, Function>();
+
+function replaceSections(Sections: any): any {
+  if (typeof Sections !== "function" || Sections.prototype?.isReactComponent) return Sections;
+
+  let replacement = replacements.get(Sections);
+
+  if (!replacement) {
+    replacement = (props: any) => addInfo(Sections(props), props?.overview?.appid ?? 0);
+    replacements.set(Sections, replacement);
+  }
+
+  return replacement;
+}
+
+/**
+ * Adds the game's information from LANCommander to Steam's page for each of its shortcuts. The page says
+ * which component draws the play bar and the sections below it, through a context, so that component is
+ * replaced with one that adds to what it draws. Patching the components in between doesn't last: one is
+ * a MobX observer, which renders without its patched render after the first time.
+ */
 export function addGameInfo(): () => void {
   const patch = routerHook.addPatch(ROUTE, (tree: any) => {
     const route = findInReactTree(tree, (node: any) => node?.renderFunc);
 
     if (!route) return tree;
 
-    let appId = 0;
+    afterPatch(route, "renderFunc", (_: any, rendered: any) => {
+      const provider = findInReactTree(
+        rendered,
+        (n: any) => typeof n?.props?.value === "function" && n?.props?.children?.props?.overview,
+      );
 
-    // Steam's play bar is a few components down: the page, its details, and the sections below the header
-    const handler = createReactTreePatcher(
-      [
-        (node: any) => {
-          const page = findInReactTree(node, (n: any) => n?.props?.children?.props?.overview)?.props?.children;
+      if (provider) provider.props.value = replaceSections(provider.props.value);
 
-          appId = page?.props?.overview?.appid ?? 0;
-
-          return page ?? null;
-        },
-        (node: any) => findInReactTree(node, (n: any) => n?.props?.bFastRender !== undefined && n?.props?.onWaypointEnter),
-        (node: any) => findInReactTree(node, (n: any) => n?.props?.setSections),
-        (node: any) => findInReactTree(node, (n: any) => n?.props?.setSections),
-      ],
-      (_: any, rendered: any) => {
-        // Only the plugin's own games get it
-        if (!findGameId(appId)) return rendered;
-
-        const isPlayBar = (child: any) => child?.props?.onNav && child?.props?.setSections;
-        const children = findInReactTree(
-          rendered,
-          (n: any) => Array.isArray(n?.props?.children) && n.props.children.some(isPlayBar),
-        )?.props?.children;
-
-        if (!children || children.some((child: any) => child?.key === "lancommander-info")) return rendered;
-
-        // Right below the play bar, above Steam's own sections
-        children.splice(children.findIndex(isPlayBar) + 1, 0, <GameInfo key="lancommander-info" appId={appId} />);
-
-        return rendered;
-      },
-      "LANCommander",
-    );
-
-    afterPatch(route, "renderFunc", handler);
+      return rendered;
+    });
 
     return tree;
   });
