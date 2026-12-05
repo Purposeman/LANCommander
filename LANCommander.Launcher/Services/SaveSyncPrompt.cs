@@ -12,7 +12,7 @@ namespace LANCommander.Launcher.Services;
 /// </summary>
 public class SaveSyncPrompt : ISaveSyncPrompt
 {
-    public Task<bool> ShouldDownloadAsync(SaveSyncRequest request, CancellationToken cancellationToken = default)
+    public async Task<bool?> ShouldDownloadAsync(SaveSyncRequest request, CancellationToken cancellationToken = default)
     {
         var serverSave = request.LatestSaveCreatedOn.ToLocalTime().ToString("g");
 
@@ -31,6 +31,6 @@ public class SaveSyncPrompt : ISaveSyncPrompt
             + "and the server's save stays under Manage → Saves.";
 
         // Closing the dialog keeps the save on this computer
-        return AlertOverlay.ConfirmAsync("Different Save on Server", message, "Use Server Save", "Keep This Computer's Save");
+        return await AlertOverlay.ConfirmAsync("Different Save on Server", message, "Use Server Save", "Keep This Computer's Save");
     }
 }

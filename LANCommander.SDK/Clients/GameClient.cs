@@ -3111,31 +3111,36 @@ namespace LANCommander.SDK.Services
         {
             var prompt = saveSyncPrompts?.FirstOrDefault();
 
-            if (prompt == null)
+            if (prompt != null)
             {
                 try
                 {
-                    await saveClient.BackUpLocalSaveAsync(installDirectory, manifest);
+                    var answer = await prompt.ShouldDownloadAsync(new SaveSyncRequest(manifest.Id, manifest.Title, latestSave, latestSaveDate, saveState?.CreatedOn, newestLocalFile));
 
-                    return true;
+                    if (answer is bool download)
+                        return download;
+
+                    logger?.LogInformation("No one could be asked whether to download save {SaveId} for game {GameId}", latestSave.Id, manifest.Id);
                 }
                 catch (Exception ex)
                 {
-                    logger?.LogError(ex, "Could not back up the local save for game {GameId}, keeping it instead of downloading save {SaveId}", manifest.Id, latestSave.Id);
+                    logger?.LogError(ex, "Could not ask whether to download save {SaveId} for game {GameId}, downloading it", latestSave.Id, manifest.Id);
 
-                    return false;
+                    return true;
                 }
             }
 
             try
             {
-                return await prompt.ShouldDownloadAsync(new SaveSyncRequest(manifest.Id, manifest.Title, latestSave, latestSaveDate, saveState?.CreatedOn, newestLocalFile));
+                await saveClient.BackUpLocalSaveAsync(installDirectory, manifest);
+
+                return true;
             }
             catch (Exception ex)
             {
-                logger?.LogError(ex, "Could not ask whether to download save {SaveId} for game {GameId}, downloading it", latestSave.Id, manifest.Id);
+                logger?.LogError(ex, "Could not back up the local save for game {GameId}, keeping it instead of downloading save {SaveId}", manifest.Id, latestSave.Id);
 
-                return true;
+                return false;
             }
         }
 

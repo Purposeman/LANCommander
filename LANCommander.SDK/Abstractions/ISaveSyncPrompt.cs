@@ -13,8 +13,9 @@ namespace LANCommander.SDK.Abstractions;
 /// </summary>
 public interface ISaveSyncPrompt
 {
-    /// <returns>True to download the server's latest save, false to keep the local save</returns>
-    Task<bool> ShouldDownloadAsync(SaveSyncRequest request, CancellationToken cancellationToken = default);
+    /// <returns>True to download the server's latest save, false to keep the local save, or null if no one
+    /// could be asked, which is handled as if there were no prompt</returns>
+    Task<bool?> ShouldDownloadAsync(SaveSyncRequest request, CancellationToken cancellationToken = default);
 }
 
 /// <summary>A save on the server that differs from the one this device last synced.</summary>
