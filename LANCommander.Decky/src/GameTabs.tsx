@@ -72,6 +72,27 @@ function TabBar({ tab, onSelect }: { tab: Tab; onSelect: (tab: Tab) => void }) {
   );
 }
 
+// How much of the bottom of the page Steam's footer covers
+const FOOTER_HEIGHT = 80;
+
+/**
+ * Steam scrolls a focused tile just into the page, where its footer covers the bottom of it. The page is
+ * scrolled further once Steam is done.
+ */
+function scrollClearOfFooter(tile: HTMLElement | null) {
+  setTimeout(() => {
+    let page = tile?.parentElement ?? null;
+
+    while (page && !["scroll", "auto"].includes(getComputedStyle(page).overflowY)) page = page.parentElement;
+
+    if (!tile || !page) return;
+
+    const hidden = tile.getBoundingClientRect().bottom - (page.getBoundingClientRect().bottom - FOOTER_HEIGHT);
+
+    if (hidden > 0) page.scrollBy({ top: hidden, behavior: "smooth" });
+  }, 300);
+}
+
 /** The Steam collections the game is in, with Steam's own tiles as its Game Info section has them */
 function SteamCollections({ appId }: { appId: number }) {
   const collections: any[] = (window as any).collectionStore?.GetCollectionListForAppID?.(appId) ?? [];
@@ -98,10 +119,12 @@ function SteamCollections({ appId }: { appId: number }) {
               bStartFocused={false}
               bNoFooterFilter
               style={{ width: `${TILE_SIZE}px`, height: `${TILE_SIZE}px` }}
+              onGamepadFocus={(event: any) => scrollClearOfFooter(event.currentTarget)}
             />
           ) : (
             <Focusable
               key={collection.id}
+              onGamepadFocus={(event: any) => scrollClearOfFooter(event.currentTarget)}
               onActivate={() => Navigation.Navigate(`/library/collection/${encodeURIComponent(collection.id)}`)}
               focusClassName="lancommander-media-focus"
               style={{ padding: "10px 16px", borderRadius: "4px", background: "#ffffff14", minWidth: "140px" }}
