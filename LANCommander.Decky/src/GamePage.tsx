@@ -28,7 +28,7 @@ const classes = playSectionClasses as Record<string, string>;
 /** A stat like Steam's own Last Played: a small label above a value */
 function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className={classes.GameStat} style={{ marginLeft: "24px" }}>
+    <div className={classes.GameStat} style={{ marginRight: "24px" }}>
       <div className={classes.GameStatRight}>
         <div className={classes.PlayBarLabel}>{label}</div>
         <div className={classes.PlayBarDetailLabel}>{children}</div>
@@ -45,7 +45,7 @@ function PlayBarStatus({ game, details }: { game: Game; details: GameDetails | n
     const progress = current.totalBytes > 0 ? (current.bytesDownloaded / current.totalBytes) * 100 : undefined;
 
     return (
-      <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: "16px", marginLeft: "24px" }}>
+      <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: "16px", marginRight: "24px" }}>
         <div style={{ width: "320px" }}>
           <ProgressBarWithInfo
             nProgress={progress}
@@ -100,7 +100,8 @@ function InPlayBar({ near, children }: { near: HTMLElement | null; children: Rea
       const panel = near?.parentElement;
       const stats = panel?.querySelector(`.${classes.StatusAndStats}`);
 
-      if (stats && element.parentElement !== stats) stats.appendChild(element);
+      // First, right after Play or Install
+      if (stats && (element.parentElement !== stats || stats.firstChild !== element)) stats.insertBefore(element, stats.firstChild);
     }
 
     attach();
