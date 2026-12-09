@@ -71,18 +71,6 @@ function TabBar({ tab, onSelect }: { tab: Tab; onSelect: (tab: Tab) => void }) {
   );
 }
 
-function Chips({ values }: { values: string[] }) {
-  return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-      {values.map((value) => (
-        <span key={value} style={{ padding: "2px 8px", borderRadius: "4px", background: "#ffffff1a", fontSize: "0.9em" }}>
-          {value}
-        </span>
-      ))}
-    </div>
-  );
-}
-
 /** The Steam collections the game is in, as Steam's own Game Info section shows them */
 function SteamCollections({ appId }: { appId: number }) {
   const collections: any[] = (window as any).collectionStore?.GetCollectionListForAppID?.(appId) ?? [];
@@ -114,13 +102,12 @@ function SteamCollections({ appId }: { appId: number }) {
   );
 }
 
+/** A line like Unifideck's: the label in grey, then the value */
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div>
-      <div style={{ fontSize: "11px", fontWeight: "bold", letterSpacing: "0.05em", textTransform: "uppercase", color: "#ffffff80", marginBottom: "6px" }}>
-        {label}
-      </div>
-      <div>{children}</div>
+    <div style={{ display: "flex", alignItems: "baseline", gap: "6px" }}>
+      <span style={{ color: "#ffffff80", flexShrink: 0 }}>{label}:</span>
+      <span>{children}</span>
     </div>
   );
 }
@@ -133,8 +120,8 @@ function Metascore({ score }: { score: number }) {
     <span
       style={{
         display: "inline-block",
-        minWidth: "32px",
-        padding: "3px 6px",
+        minWidth: "24px",
+        padding: "0 4px",
         borderRadius: "4px",
         background: colour,
         color: score >= 50 && score < 75 ? "#000" : "#fff",
@@ -164,24 +151,36 @@ function useMetascore(gameId: string): number | null {
   return score;
 }
 
-/** The description in paragraphs, so a long one is easier to read */
+/** The description, cut to a few lines until it's chosen, so the details below show without scrolling */
 function Description({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const paragraphs = text
+    .split(/\n+/)
+    .map((paragraph) => paragraph.trim())
+    .filter(Boolean);
+
   return (
-    <>
-      {text
-        .split(/\n+/)
-        .map((paragraph) => paragraph.trim())
-        .filter(Boolean)
-        .map((paragraph, index) => (
-          <p key={index} style={{ margin: "0 0 14px" }}>
-            {paragraph}
-          </p>
-        ))}
-    </>
+    <Focusable
+      onActivate={() => setOpen((o) => !o)}
+      onOKActionDescription={open ? "Show Less" : "Show More"}
+      style={{
+        lineHeight: 1.5,
+        fontSize: "15px",
+        ...(open
+          ? {}
+          : { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 7, overflow: "hidden" }),
+      }}
+    >
+      {paragraphs.map((paragraph, index) => (
+        <p key={index} style={{ margin: index < paragraphs.length - 1 ? "0 0 8px" : 0 }}>
+          {paragraph}
+        </p>
+      ))}
+    </Focusable>
   );
 }
 
-/** The details in a column to the left, the description beside them, and the game's Steam collections below */
+/** The details in short lines to the left, the description beside them, and the collections below */
 function GameInfoTab({ gameId, appId, details }: { gameId: string; appId: number; details: GameDetails | null }) {
   const metascore = useMetascore(gameId);
 
@@ -190,19 +189,19 @@ function GameInfoTab({ gameId, appId, details }: { gameId: string; appId: number
   const released = details.releasedOn && new Date(details.releasedOn);
 
   const facts: [string, ReactNode][] = [
-    ["Metacritic", metascore && <Metascore score={metascore} />],
     ["Developer", details.developers.join(", ")],
     ["Publisher", details.publishers.join(", ")],
-    ["Release Date", released ? released.toLocaleDateString(undefined, { dateStyle: "long" }) : null],
-    ["Genres", details.genres.length > 0 && <Chips values={details.genres} />],
-    ["Collections", details.collections.length > 0 && <Chips values={details.collections} />],
+    ["Genres", details.genres.join(", ")],
+    ["Released", released ? released.toLocaleDateString(undefined, { dateStyle: "medium" }) : null],
+    ["Collections", details.collections.join(", ")],
+    ["Size", details.installSize ? formatBytes(details.installSize) : null],
+    ["Metacritic", metascore && <Metascore score={metascore} />],
   ];
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "32px" }}>
-      {/* Focusable, so the page scrolls down to it */}
-      <Focusable onActivate={() => {}} style={{ display: "flex", gap: "56px", alignItems: "flex-start", paddingTop: "8px" }}>
-        <div style={{ flex: "0 0 300px", display: "flex", flexDirection: "column", gap: "22px" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+      <div style={{ display: "flex", gap: "40px", alignItems: "flex-start" }}>
+        <div style={{ flex: "0 0 340px", display: "flex", flexDirection: "column", gap: "2px", fontSize: "15px", lineHeight: 1.5 }}>
           {facts
             .filter(([, value]) => value)
             .map(([label, value]) => (
@@ -212,11 +211,11 @@ function GameInfoTab({ gameId, appId, details }: { gameId: string; appId: number
             ))}
         </div>
         {details.description && (
-          <div style={{ flex: 1, minWidth: 0, maxWidth: "860px", lineHeight: 1.75, color: "#dcdedf" }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
             <Description text={details.description} />
           </div>
         )}
-      </Focusable>
+      </div>
       <SteamCollections appId={appId} />
     </div>
   );
