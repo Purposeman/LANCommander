@@ -22,6 +22,10 @@ SAVES = RUNTIME / "saves"
 ADDONS = RUNTIME / "addons"
 SAVE_PROMPTS = RUNTIME / "save-prompts"
 
+# How many games' details are fetched at once for their images
+DETAILS_AT_ONCE = 3
+
+
 
 def read_json(path: Path) -> dict | None:
     try:
@@ -33,7 +37,7 @@ def read_json(path: Path) -> dict | None:
 class Plugin:
     async def _main(self):
         self.settings = {"launcher": None, "dataDir": None, "shortcuts": {}, **(read_json(SETTINGS) or {})}
-        self.listing = read_json(LISTING)
+        self.listing = self._with_artwork(read_json(LISTING))
         self.refreshing = asyncio.Lock()
         self.installer = Installer(INSTALLS, self._install_paths, self._installs_changed, self._install_finished)
         self.videos = None
@@ -116,6 +120,48 @@ class Plugin:
     def _game(self, game_id: str) -> dict | None:
         return next((g for g in (self.listing or {}).get("games", []) if g["id"] == game_id), None)
 
+    def _with_artwork(self, listing: dict | None) -> dict | None:
+        """
+        The listing with the images the server has for games outside the launcher's library, which the list
+        only has the cover of, from their details as last fetched
+        """
+        for game in (listing or {}).get("games", []):
+            details = read_json(DETAILS / f"{game['id']}.json") or {}
+
+            for kind in images.KINDS:
+                if not game.get(kind) and details.get(kind):
+                    game[kind] = details[kind]
+
+        return listing
+
+    async def _fetch_missing_details(self, found_launcher: Path, data_dir: Path) -> None:
+        """Fetches the details of games without images and without details, a few at a time"""
+        missing = [
+            game["id"]
+            for game in (self.listing or {}).get("games", [])
+            # Details fetched before the launcher gave images have no place for them
+            if not all(game.get(kind) for kind in images.KINDS)
+            and "background" not in (read_json(DETAILS / f"{game['id']}.json") or {})
+        ]
+        limit = asyncio.Semaphore(DETAILS_AT_ONCE)
+
+        async def fetch(game_id: str) -> None:
+            async with limit:
+                try:
+                    await launcher.game_details(found_launcher, HOME, data_dir, game_id, DETAILS / f"{game_id}.json")
+                except launcher.LauncherError as error:
+                    decky.logger.error("%s", error)
+
+        await asyncio.gather(*(fetch(game_id) for game_id in missing))
+
+    def _free_space(self, directory: str) -> int | None:
+        try:
+            # Decky's Python may lack shutil, as it lacks shlex
+            usage = os.statvfs(directory) if Path(directory).is_dir() else None
+            return usage.f_bavail * usage.f_frsize if usage else None
+        except OSError:
+            return None
+
     def _media(self, game_id: str, kind: str) -> dict | None:
         game = self._game(game_id)
 
@@ -161,6 +207,9 @@ class Plugin:
                 decky.logger.error("%s", error)
                 return {"error": str(error)}
 
+            await self._fetch_missing_details(found_launcher, data_dir)
+            self.listing = self._with_artwork(self.listing)
+
             self._write_run_script()
 
             return {"listing": self.listing}
@@ -200,14 +249,7 @@ class Plugin:
         directories = []
 
         for directory in (self.listing or {}).get("installDirectories", []):
-            try:
-                # Decky's Python may lack shutil, as it lacks shlex
-                usage = os.statvfs(directory) if Path(directory).is_dir() else None
-                free = usage.f_bavail * usage.f_frsize if usage else None
-            except OSError:
-                free = None
-
-            directories.append({"path": directory, "free": free})
+            directories.append({"path": directory, "free": self._free_space(directory)})
 
         return directories
 
