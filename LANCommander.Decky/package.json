@@ -1,6 +1,6 @@
 {
   "name": "lancommander-decky",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Your LANCommander games in the Steam library",
   "type": "module",
   "private": true,
