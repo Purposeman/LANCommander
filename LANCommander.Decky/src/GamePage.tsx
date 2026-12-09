@@ -1,4 +1,4 @@
-import { afterPatch, DialogButton, findInReactTree, Focusable, playSectionClasses, ProgressBarWithInfo } from "@decky/ui";
+import { afterPatch, DialogButton, findInReactTree, Focusable, playSectionClasses } from "@decky/ui";
 import { routerHook } from "@decky/api";
 import { ReactNode, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -37,29 +37,39 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+// Small enough for the play bar, centred on its line
+const CANCEL_STYLE = { width: "auto", minWidth: 0, height: "40px", padding: "0 20px", margin: 0, lineHeight: "40px" };
+
 /** The download size of a game not installed, or the install's progress and Cancel while it runs */
 function PlayBarStatus({ game, details }: { game: Game; details: GameDetails | null }) {
   const { current, queued } = useInstalls();
 
   if (current?.gameId === game.id) {
-    const progress = current.totalBytes > 0 ? (current.bytesDownloaded / current.totalBytes) * 100 : undefined;
+    const fraction = current.totalBytes > 0 ? current.bytesDownloaded / current.totalBytes : null;
 
     return (
-      <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: "16px", marginRight: "24px" }}>
-        <div style={{ width: "320px" }}>
-          <ProgressBarWithInfo
-            nProgress={progress}
-            indeterminate={progress === undefined}
-            sOperationText={[
-              describeStatus(current.status),
+      <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: "20px", marginRight: "24px" }}>
+        <div style={{ width: "300px", whiteSpace: "nowrap" }}>
+          {/* Two lines, as Steam's play bar cuts off a third */}
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            <div className={classes.PlayBarLabel} style={{ color: "#1a9fff", flexShrink: 0 }}>
+              {describeStatus(current.status)}
+              {fraction !== null && ` ${Math.floor(fraction * 100)}%`}
+            </div>
+            <div style={{ flex: 1, height: "4px", borderRadius: "2px", background: "#ffffff26", overflow: "hidden" }}>
+              <div style={{ width: `${(fraction ?? 0) * 100}%`, height: "100%", background: "#1a9fff", transition: "width 0.5s" }} />
+            </div>
+          </div>
+          <div className={classes.PlayBarDetailLabel} style={{ fontSize: "14px", overflow: "hidden", textOverflow: "ellipsis" }}>
+            {[
               current.totalBytes > 0 && `${formatBytes(current.bytesDownloaded)} of ${formatBytes(current.totalBytes)}`,
               current.transferSpeed > 0 && `${formatBytes(current.transferSpeed)}/s`,
             ]
               .filter(Boolean)
-              .join(" · ")}
-          />
+              .join(" · ") || "\u00a0"}
+          </div>
         </div>
-        <DialogButton style={{ width: "auto", minWidth: 0, padding: "8px 20px" }} onClick={() => cancelInstall(game.id)}>
+        <DialogButton style={CANCEL_STYLE} onClick={() => cancelInstall(game.id)}>
           {localize("#Button_Cancel", "Cancel")}
         </DialogButton>
       </Focusable>
@@ -70,7 +80,7 @@ function PlayBarStatus({ game, details }: { game: Game; details: GameDetails | n
     return (
       <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: "16px" }}>
         <Stat label="Download">Waiting</Stat>
-        <DialogButton style={{ width: "auto", minWidth: 0, padding: "8px 20px" }} onClick={() => cancelInstall(game.id)}>
+        <DialogButton style={CANCEL_STYLE} onClick={() => cancelInstall(game.id)}>
           {localize("#Button_Cancel", "Cancel")}
         </DialogButton>
       </Focusable>
