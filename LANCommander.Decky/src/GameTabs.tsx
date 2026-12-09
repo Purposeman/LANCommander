@@ -5,6 +5,7 @@ import {
   Game,
   GameDetails,
   getDetails,
+  getMetacritic,
   getSaves,
   getScreenshot,
   getVideoUrl,
@@ -116,7 +117,7 @@ function SteamCollections({ appId }: { appId: number }) {
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <div style={{ fontSize: "11px", fontWeight: "bold", letterSpacing: "0.05em", textTransform: "uppercase", color: "#ffffff80", marginBottom: "4px" }}>
+      <div style={{ fontSize: "11px", fontWeight: "bold", letterSpacing: "0.05em", textTransform: "uppercase", color: "#ffffff80", marginBottom: "6px" }}>
         {label}
       </div>
       <div>{children}</div>
@@ -124,26 +125,84 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** Coloured as Metacritic colours its scores */
+function Metascore({ score }: { score: number }) {
+  const colour = score >= 75 ? "#66cc33" : score >= 50 ? "#ffcc33" : "#ff0000";
+
+  return (
+    <span
+      style={{
+        display: "inline-block",
+        minWidth: "32px",
+        padding: "3px 6px",
+        borderRadius: "4px",
+        background: colour,
+        color: score >= 50 && score < 75 ? "#000" : "#fff",
+        fontWeight: "bold",
+        textAlign: "center",
+      }}
+    >
+      {score}
+    </span>
+  );
+}
+
+function useMetascore(gameId: string): number | null {
+  const [score, setScore] = useState<number | null>(null);
+
+  useEffect(() => {
+    let current = true;
+
+    setScore(null);
+    getMetacritic(gameId).then((found) => current && setScore(found), () => {});
+
+    return () => {
+      current = false;
+    };
+  }, [gameId]);
+
+  return score;
+}
+
+/** The description in paragraphs, so a long one is easier to read */
+function Description({ text }: { text: string }) {
+  return (
+    <>
+      {text
+        .split(/\n+/)
+        .map((paragraph) => paragraph.trim())
+        .filter(Boolean)
+        .map((paragraph, index) => (
+          <p key={index} style={{ margin: "0 0 14px" }}>
+            {paragraph}
+          </p>
+        ))}
+    </>
+  );
+}
+
 /** The details in a column to the left, the description beside them, and the game's Steam collections below */
-function GameInfoTab({ appId, details }: { appId: number; details: GameDetails | null }) {
+function GameInfoTab({ gameId, appId, details }: { gameId: string; appId: number; details: GameDetails | null }) {
+  const metascore = useMetascore(gameId);
+
   if (!details) return <div style={{ opacity: 0.6 }}>Loading…</div>;
 
   const released = details.releasedOn && new Date(details.releasedOn);
 
   const facts: [string, ReactNode][] = [
+    ["Metacritic", metascore && <Metascore score={metascore} />],
     ["Developer", details.developers.join(", ")],
     ["Publisher", details.publishers.join(", ")],
     ["Release Date", released ? released.toLocaleDateString(undefined, { dateStyle: "long" }) : null],
-    ["Platform", details.platforms.join(", ")],
     ["Genres", details.genres.length > 0 && <Chips values={details.genres} />],
     ["Collections", details.collections.length > 0 && <Chips values={details.collections} />],
   ];
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "32px" }}>
       {/* Focusable, so the page scrolls down to it */}
-      <Focusable onActivate={() => {}} style={{ display: "flex", gap: "32px", alignItems: "flex-start", fontSize: "0.9em" }}>
-        <div style={{ flex: "0 0 240px", display: "flex", flexDirection: "column", gap: "14px" }}>
+      <Focusable onActivate={() => {}} style={{ display: "flex", gap: "56px", alignItems: "flex-start", paddingTop: "8px" }}>
+        <div style={{ flex: "0 0 300px", display: "flex", flexDirection: "column", gap: "22px" }}>
           {facts
             .filter(([, value]) => value)
             .map(([label, value]) => (
@@ -152,7 +211,11 @@ function GameInfoTab({ appId, details }: { appId: number; details: GameDetails |
               </Fact>
             ))}
         </div>
-        <div style={{ flex: 1, minWidth: 0, whiteSpace: "pre-line", lineHeight: 1.6 }}>{details.description}</div>
+        {details.description && (
+          <div style={{ flex: 1, minWidth: 0, maxWidth: "860px", lineHeight: 1.75, color: "#dcdedf" }}>
+            <Description text={details.description} />
+          </div>
+        )}
       </Focusable>
       <SteamCollections appId={appId} />
     </div>
@@ -163,8 +226,9 @@ type MediaItem = { kind: "video"; index: number } | { kind: "screenshot"; index:
 
 function mediaOf(details: GameDetails): MediaItem[] {
   return [
-    ...details.videos.map((_, index): MediaItem => ({ kind: "video", index })),
+    // Six of them, three in a row
     ...details.screenshots.map((_, index): MediaItem => ({ kind: "screenshot", index })),
+    ...details.videos.map((_, index): MediaItem => ({ kind: "video", index })),
   ];
 }
 
@@ -256,7 +320,7 @@ function MediaTab({ gameId, details }: { gameId: string; details: GameDetails | 
   if (!items.length) return <div style={{ opacity: 0.6 }}>No screenshots or videos</div>;
 
   return (
-    <Focusable flow-children="grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: "8px" }}>
+    <Focusable flow-children="grid" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "12px" }}>
       {items.map((item, index) => (
         <Focusable
           key={index}
@@ -351,19 +415,20 @@ const complete = (details: GameDetails): GameDetails => ({
   videos: details.videos ?? [],
 });
 
-/** Game Info, Media and Saves, as Tender has them below the play bar */
-export function GameTabs({ game, appId }: { game: Game; appId: number }) {
-  const [tab, setTab] = useState<Tab>("info");
+/** The game's details, as fetched before at once and then brought up to date */
+export function useDetails(gameId: string | undefined): GameDetails | null {
   const [details, setDetails] = useState<GameDetails | null>(null);
 
   useEffect(() => {
+    if (!gameId) return;
+
     let current = true;
 
-    // What was fetched before shows at once, and is then brought up to date
-    getDetails(game.id, false)
+    setDetails(null);
+    getDetails(gameId, false)
       .then((result) => {
         if (current && result.details) setDetails(complete(result.details));
-        return getDetails(game.id, true);
+        return getDetails(gameId, true);
       })
       .then((result) => current && result.details && setDetails(complete(result.details)))
       .catch((e) => console.error("[LANCommander] Could not get the game's details", e));
@@ -371,13 +436,20 @@ export function GameTabs({ game, appId }: { game: Game; appId: number }) {
     return () => {
       current = false;
     };
-  }, [game.id]);
+  }, [gameId]);
+
+  return details;
+}
+
+/** Game Info, Media and Saves, as Tender has them below the play bar */
+export function GameTabs({ game, appId, details }: { game: Game; appId: number; details: GameDetails | null }) {
+  const [tab, setTab] = useState<Tab>("info");
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
       <style>{STYLE}</style>
       <TabBar tab={tab} onSelect={setTab} />
-      {tab === "info" && <GameInfoTab appId={appId} details={details} />}
+      {tab === "info" && <GameInfoTab gameId={game.id} appId={appId} details={details} />}
       {tab === "media" && <MediaTab gameId={game.id} details={details} />}
       {tab === "saves" && <SavesTab game={game} />}
     </div>

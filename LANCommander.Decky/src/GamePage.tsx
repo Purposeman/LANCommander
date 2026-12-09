@@ -1,7 +1,9 @@
-import { afterPatch, DialogButton, findInReactTree, Focusable, ProgressBarWithInfo } from "@decky/ui";
+import { afterPatch, DialogButton, findInReactTree, Focusable, playSectionClasses, ProgressBarWithInfo } from "@decky/ui";
 import { routerHook } from "@decky/api";
-import { cancelInstall } from "./backend";
-import { GameTabs } from "./GameTabs";
+import { ReactNode, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { cancelInstall, Game, GameDetails } from "./backend";
+import { GameTabs, useDetails } from "./GameTabs";
 import { formatBytes, useInstalls } from "./installs";
 import { findGameId } from "./shortcuts";
 import { localize } from "./steam";
@@ -21,16 +23,33 @@ const STATUSES: Record<string, string> = {
 
 export const describeStatus = (status: string) => STATUSES[status] ?? status;
 
-function InstallProgress({ gameId }: { gameId: string }) {
+const classes = playSectionClasses as Record<string, string>;
+
+/** A stat like Steam's own Last Played: a small label above a value */
+function Stat({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className={classes.GameStat} style={{ marginLeft: "24px" }}>
+      <div className={classes.GameStatRight}>
+        <div className={classes.PlayBarLabel}>{label}</div>
+        <div className={classes.PlayBarDetailLabel}>{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/** The download size of a game not installed, or the install's progress and Cancel while it runs */
+function PlayBarStatus({ game, details }: { game: Game; details: GameDetails | null }) {
   const { current, queued } = useInstalls();
 
-  if (current?.gameId === gameId) {
+  if (current?.gameId === game.id) {
+    const progress = current.totalBytes > 0 ? (current.bytesDownloaded / current.totalBytes) * 100 : undefined;
+
     return (
-      <Focusable style={{ display: "flex", alignItems: "center", gap: "1em" }}>
-        <div style={{ flex: 1 }}>
+      <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: "16px", marginLeft: "24px" }}>
+        <div style={{ width: "320px" }}>
           <ProgressBarWithInfo
-            nProgress={current.totalBytes > 0 ? (current.bytesDownloaded / current.totalBytes) * 100 : undefined}
-            indeterminate={current.totalBytes === 0}
+            nProgress={progress}
+            indeterminate={progress === undefined}
             sOperationText={[
               describeStatus(current.status),
               current.totalBytes > 0 && `${formatBytes(current.bytesDownloaded)} of ${formatBytes(current.totalBytes)}`,
@@ -40,39 +59,80 @@ function InstallProgress({ gameId }: { gameId: string }) {
               .join(" · ")}
           />
         </div>
-        <DialogButton style={{ width: "auto", minWidth: 0 }} onClick={() => cancelInstall(gameId)}>
+        <DialogButton style={{ width: "auto", minWidth: 0, padding: "8px 20px" }} onClick={() => cancelInstall(game.id)}>
           {localize("#Button_Cancel", "Cancel")}
         </DialogButton>
       </Focusable>
     );
   }
 
-  if (queued.some((item) => item.gameId === gameId)) {
+  if (queued.some((item) => item.gameId === game.id)) {
     return (
-      <Focusable style={{ display: "flex", alignItems: "center", gap: "1em" }}>
-        <div style={{ flex: 1, opacity: 0.7 }}>Waiting to be installed</div>
-        <DialogButton style={{ width: "auto", minWidth: 0 }} onClick={() => cancelInstall(gameId)}>
+      <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+        <Stat label="Download">Waiting</Stat>
+        <DialogButton style={{ width: "auto", minWidth: 0, padding: "8px 20px" }} onClick={() => cancelInstall(game.id)}>
           {localize("#Button_Cancel", "Cancel")}
         </DialogButton>
       </Focusable>
     );
   }
+
+  if (!game.installed && details?.downloadSize) return <Stat label="Download Size">{formatBytes(details.downloadSize)}</Stat>;
 
   return null;
 }
 
-/** The install's progress while it runs, and Tender's tabs with the game's information from LANCommander */
+/**
+ * Draws the status into Steam's play bar, next to Last Played and Play Time. It belongs to this page, so it's
+ * drawn from here into a place kept in the bar, which is put back if Steam draws the bar anew.
+ */
+function InPlayBar({ near, children }: { near: HTMLElement | null; children: ReactNode }) {
+  const [place, setPlace] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!near) return;
+
+    const element = near.ownerDocument.createElement("div");
+    element.style.display = "flex";
+    element.style.alignItems = "center";
+
+    function attach() {
+      const panel = near?.parentElement;
+      const stats = panel?.querySelector(`.${classes.StatusAndStats}`);
+
+      if (stats && element.parentElement !== stats) stats.appendChild(element);
+    }
+
+    attach();
+    setPlace(element);
+
+    const timer = setInterval(attach, 1000);
+
+    return () => {
+      clearInterval(timer);
+      element.remove();
+    };
+  }, [near]);
+
+  return place ? createPortal(children, place) : null;
+}
+
+/** Tender's tabs with the game's information from LANCommander, and the install's status in the play bar */
 export function GameInfo({ appId }: { appId: number }) {
   const gameId = findGameId(appId);
   const { listing } = useStore();
-  const game = gameId && listing?.games.find((g) => g.id === gameId);
+  const game = gameId ? listing?.games.find((g) => g.id === gameId) : undefined;
+  const [element, setElement] = useState<HTMLDivElement | null>(null);
+  const details = useDetails(game?.id);
 
   if (!game) return null;
 
   return (
-    <div style={{ padding: "16px 2.8vw", display: "flex", flexDirection: "column", gap: "16px" }}>
-      <InstallProgress gameId={game.id} />
-      <GameTabs game={game} appId={appId} />
+    <div ref={setElement} style={{ padding: "16px 2.8vw", display: "flex", flexDirection: "column", gap: "16px" }}>
+      <InPlayBar near={element}>
+        <PlayBarStatus game={game} details={details} />
+      </InPlayBar>
+      <GameTabs game={game} appId={appId} details={details} />
     </div>
   );
 }
