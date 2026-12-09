@@ -35,6 +35,7 @@ export function setInstalled(appId: number, isInstalled: boolean): void {
 
 export function forget(appId: number): void {
   installed.delete(appId);
+  sizes.delete(appId);
 }
 
 /** Steam writes its own data over the change whenever a shortcut changes, so it's made again */
@@ -44,11 +45,32 @@ export function keepInstallState(): () => void {
   const registration = apps().RegisterForAppOverviewChanges(() => {
     // After Steam has taken in the change
     clearTimeout(timer);
-    timer = setTimeout(() => installed.forEach((_, appId) => apply(appId)), 0);
+    timer = setTimeout(() => {
+      installed.forEach((_, appId) => apply(appId));
+      sizes.forEach((_, appId) => applySize(appId));
+    }, 0);
   });
 
   return () => {
     clearTimeout(timer);
     registration?.unregister();
   };
+}
+
+// Each shortcut's game's size on disk, by app id
+const sizes = new Map<number, string>();
+
+function applySize(appId: number) {
+  const overview = getOverview(appId);
+  const size = sizes.get(appId);
+
+  if (overview && size && overview.size_on_disk !== size) overview.size_on_disk = size;
+}
+
+/** The game's size on disk, which Steam sorts by, kept as text as Steam keeps it for its own games */
+export function setSizeOnDisk(appId: number, bytes: number | null | undefined): void {
+  if (!bytes) return;
+
+  sizes.set(appId, String(bytes));
+  applySize(appId);
 }

@@ -134,7 +134,7 @@ class Plugin:
     def _with_artwork(self, listing: dict | None) -> dict | None:
         """
         The listing with the images the server has for games outside the launcher's library, which the list
-        only has the cover of, from their details as last fetched
+        only has the cover of, and the size of each game on disk, from their details as last fetched
         """
         for game in (listing or {}).get("games", []):
             details = read_json(DETAILS / f"{game['id']}.json") or {}
@@ -143,16 +143,18 @@ class Plugin:
                 if not game.get(kind) and details.get(kind):
                     game[kind] = details[kind]
 
+            # For Steam to sort by
+            game["installSize"] = details.get("installSize")
+
         return listing
 
     async def _fetch_missing_details(self, found_launcher: Path, data_dir: Path) -> None:
-        """Fetches the details of games without images and without details, a few at a time"""
+        """Fetches the details of games without them, for their images and sizes, a few at a time"""
         missing = [
             game["id"]
             for game in (self.listing or {}).get("games", [])
-            # Details fetched before the launcher gave images have no place for them
-            if not all(game.get(kind) for kind in images.KINDS)
-            and "background" not in (read_json(DETAILS / f"{game['id']}.json") or {})
+            # Details fetched before the launcher gave images and sizes have no place for them
+            if "installSize" not in (read_json(DETAILS / f"{game['id']}.json") or {})
         ]
         limit = asyncio.Semaphore(DETAILS_AT_ONCE)
 

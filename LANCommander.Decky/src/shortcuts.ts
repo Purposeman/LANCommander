@@ -1,6 +1,6 @@
 import { ArtworkKind, Game, getArtwork, getSettings, getShortcuts, setShortcut, Shortcut } from "./backend";
 import { addToCollection, removeFromCollection } from "./collection";
-import { forget, setInstalled } from "./overview";
+import { forget, setInstalled, setSizeOnDisk } from "./overview";
 import { setTabApps } from "./tabCollection";
 import { apps, shortcutExists, waitForSteam } from "./steam";
 
@@ -47,6 +47,7 @@ async function sync(games: Game[], online: boolean) {
     try {
       await ensureShortcut(game, runScript);
       setInstalled(shortcuts[game.id].appId, game.installed);
+      setSizeOnDisk(shortcuts[game.id].appId, game.installSize);
 
       // The collection holds what's installed
       if (!game.installed) removeFromCollection(shortcuts[game.id].appId);
