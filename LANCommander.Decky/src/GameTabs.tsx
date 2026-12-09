@@ -13,6 +13,7 @@ import {
   restoreSave,
   SaveInfo,
 } from "./backend";
+import { COVER_SIZE_MEDIUM, getCollectionTile, TILE_GAP, TILE_SIZE } from "./collectionTile";
 import { formatBytes } from "./installs";
 import { localize } from "./steam";
 
@@ -71,32 +72,45 @@ function TabBar({ tab, onSelect }: { tab: Tab; onSelect: (tab: Tab) => void }) {
   );
 }
 
-/** The Steam collections the game is in, as Steam's own Game Info section shows them */
+/** The Steam collections the game is in, with Steam's own tiles as its Game Info section has them */
 function SteamCollections({ appId }: { appId: number }) {
   const collections: any[] = (window as any).collectionStore?.GetCollectionListForAppID?.(appId) ?? [];
+  const Tile = getCollectionTile();
 
   if (!collections.length) return null;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
       <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-        <div style={{ fontSize: "12px", fontWeight: "bold", letterSpacing: "0.05em", textTransform: "uppercase", color: "#ffffff99" }}>
+        <div style={{ fontSize: "20px", color: "#fff" }}>
           {localize("#AppDetails_GameInfo_CollectionsHeader", "Found in these collections")}
         </div>
         <div style={{ flex: 1, height: "1px", background: "#ffffff26" }} />
       </div>
-      <Focusable flow-children="horizontal" style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-        {collections.map((collection) => (
-          <Focusable
-            key={collection.id}
-            onActivate={() => Navigation.Navigate(`/library/collection/${encodeURIComponent(collection.id)}`)}
-            focusClassName="lancommander-media-focus"
-            style={{ padding: "10px 16px", borderRadius: "4px", background: "#ffffff14", minWidth: "140px" }}
-          >
-            <div style={{ fontWeight: "bold" }}>{collection.displayName}</div>
-            <div style={{ fontSize: "0.8em", opacity: 0.6 }}>{collection.visibleApps?.length ?? 0} games</div>
-          </Focusable>
-        ))}
+      <Focusable flow-children="horizontal" style={{ display: "flex", flexWrap: "wrap", gap: `${TILE_GAP}px` }}>
+        {collections.map((collection) =>
+          Tile ? (
+            // Steam's grid gives the tile its size
+            <Tile
+              key={collection.id}
+              collection={collection}
+              eCoverSize={COVER_SIZE_MEDIUM}
+              bStartFocused={false}
+              bNoFooterFilter
+              style={{ width: `${TILE_SIZE}px`, height: `${TILE_SIZE}px` }}
+            />
+          ) : (
+            <Focusable
+              key={collection.id}
+              onActivate={() => Navigation.Navigate(`/library/collection/${encodeURIComponent(collection.id)}`)}
+              focusClassName="lancommander-media-focus"
+              style={{ padding: "10px 16px", borderRadius: "4px", background: "#ffffff14", minWidth: "140px" }}
+            >
+              <div style={{ fontWeight: "bold" }}>{collection.displayName}</div>
+              <div style={{ fontSize: "0.8em", opacity: 0.6 }}>{collection.visibleApps?.length ?? 0} games</div>
+            </Focusable>
+          ),
+        )}
       </Focusable>
     </div>
   );

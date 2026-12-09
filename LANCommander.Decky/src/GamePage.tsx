@@ -139,7 +139,8 @@ export function GameInfo({ appId }: { appId: number }) {
   if (!game) return null;
 
   return (
-    <div ref={setElement} style={{ padding: "16px 2.8vw", display: "flex", flexDirection: "column", gap: "16px" }}>
+    // Room at the bottom, so the last of it scrolls clear of Steam's footer
+    <div ref={setElement} style={{ padding: "16px 2.8vw 72px", display: "flex", flexDirection: "column", gap: "16px" }}>
       <InPlayBar near={element}>
         <PlayBarStatus game={game} details={details} />
       </InPlayBar>
