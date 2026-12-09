@@ -280,6 +280,13 @@ class Plugin:
         if addons is not None:
             addons = [str(uuid.UUID(addon)) for addon in addons]
 
+        # The download isn't started without room for the game
+        needed = (read_json(DETAILS / f"{game_id}.json") or {}).get("installSize")
+        free = self._free_space(directory)
+
+        if needed and free is not None and needed > free:
+            raise ValueError(f"Not enough space in {directory}")
+
         await self.installer.add(game_id, game["title"], directory, addons)
 
     async def cancel_install(self, game_id: str) -> None:

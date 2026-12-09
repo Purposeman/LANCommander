@@ -1,7 +1,7 @@
-import { DialogButton, Focusable, ModalRoot, showModal, SteamSpinner, ToggleField } from "@decky/ui";
+import { ConfirmModal, DialogButton, Focusable, ModalRoot, showModal, SteamSpinner, ToggleField } from "@decky/ui";
 import { toaster } from "@decky/api";
 import { useEffect, useState } from "react";
-import { Addon, Game, getAddons, getInstallDirectories, installGame, InstallDirectory } from "./backend";
+import { Addon, cancelInstall, Game, GameDetails, getAddons, getDetails, getInstallDirectories, installGame, InstallDirectory } from "./backend";
 import { formatBytes, getInstallState } from "./installs";
 
 function InstallDialog({ game, closeModal }: { game: Game; closeModal?: () => void }) {
@@ -9,9 +9,14 @@ function InstallDialog({ game, closeModal }: { game: Game; closeModal?: () => vo
   // Null until known. Without a list of them, the launcher installs the mods for this platform itself.
   const [addons, setAddons] = useState<Addon[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [details, setDetails] = useState<GameDetails | null>(null);
 
   useEffect(() => {
     getInstallDirectories().then(setDirectories, () => setDirectories([]));
+    // The sizes, from the details fetched before or else now
+    getDetails(game.id, false)
+      .then((result) => (result.details?.installSize ? result : getDetails(game.id, true)))
+      .then((result) => setDetails(result.details), () => {});
     getAddons(game.id).then(
       (result) => {
         setAddons(result.error ? [] : result.addons);
@@ -39,7 +44,7 @@ function InstallDialog({ game, closeModal }: { game: Game; closeModal?: () => vo
       await installGame(game.id, directory, addons && addons.length > 0 ? [...selected] : null);
     } catch (e) {
       console.error(`[LANCommander] Could not install ${game.title}`, e);
-      toaster.toast({ title: game.title, body: "Could not start the install" });
+      toaster.toast({ title: game.title, body: String(e).includes("Not enough space") ? "Not enough space" : "Could not start the install" });
     }
   }
 
@@ -67,18 +72,28 @@ function InstallDialog({ game, closeModal }: { game: Game; closeModal?: () => vo
               ))}
             </div>
           )}
+          {details?.downloadSize && details.installSize && (
+            <div style={{ marginBottom: "1em" }}>
+              Download size {formatBytes(details.downloadSize)} · {formatBytes(details.installSize)} on disk
+            </div>
+          )}
           <div style={{ marginBottom: "1em", opacity: 0.7 }}>Choose where to install it</div>
           <Focusable style={{ display: "flex", flexDirection: "column", gap: "0.5em" }}>
             {directories.map((directory) => (
               <DialogButton
                 key={directory.path}
-                disabled={directory.free === null}
+                // Not started without room for the game
+                disabled={directory.free === null || (!!details?.installSize && directory.free < details.installSize)}
                 onClick={() => install(directory.path)}
                 style={{ display: "flex", justifyContent: "space-between", gap: "1em", textAlign: "left" }}
               >
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{directory.path}</span>
                 <span style={{ flexShrink: 0, opacity: 0.7 }}>
-                  {directory.free === null ? "Not available" : `${formatBytes(directory.free)} free`}
+                  {directory.free === null
+                    ? "Not available"
+                    : details?.installSize && directory.free < details.installSize
+                      ? `Not enough space (${formatBytes(directory.free)} free)`
+                      : `${formatBytes(directory.free)} free`}
                 </span>
               </DialogButton>
             ))}
@@ -93,12 +108,22 @@ function InstallDialog({ game, closeModal }: { game: Game; closeModal?: () => vo
 export function requestInstall(game: Game): void {
   const { current, queued } = getInstallState();
 
-  if (current?.gameId === game.id) {
-    const done = current.totalBytes > 0 ? ` ${formatBytes(current.bytesDownloaded)} of ${formatBytes(current.totalBytes)}` : "";
+  if (current?.gameId === game.id || queued.some((item) => item.gameId === game.id)) {
+    // From the controller, Install while it installs is the way to Cancel
+    const done =
+      current?.gameId === game.id && current.totalBytes > 0
+        ? `${formatBytes(current.bytesDownloaded)} of ${formatBytes(current.totalBytes)} downloaded. `
+        : "";
 
-    toaster.toast({ title: game.title, body: `Installing.${done}` });
-  } else if (queued.some((item) => item.gameId === game.id)) {
-    toaster.toast({ title: game.title, body: "Waiting to be installed" });
+    showModal(
+      <ConfirmModal
+        strTitle={`Cancel the install of ${game.title}?`}
+        strDescription={`${done}What has been downloaded is removed.`}
+        strOKButtonText="Cancel Install"
+        strCancelButtonText="Keep Installing"
+        onOK={() => cancelInstall(game.id)}
+      />,
+    );
   } else {
     showModal(<InstallDialog game={game} />);
   }

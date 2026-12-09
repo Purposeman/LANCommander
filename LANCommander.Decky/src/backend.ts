@@ -40,6 +40,8 @@ export interface GameDetails {
   collections: string[];
   screenshots: Media[];
   videos: { id: string; name: string | null; streamUrl: string }[];
+  downloadSize?: number | null;
+  installSize?: number | null;
 }
 
 export interface SaveInfo {
@@ -107,6 +109,7 @@ export interface Settings {
   dataDir: string | null;
   home: string;
   runScript: string;
+  version: string | null;
 }
 
 export const getSettings = callable<[], Settings>("get_settings");
@@ -132,3 +135,4 @@ export const savePromptShown = callable<[gameId: string], void>("save_prompt_sho
 export const answerSavePrompt = callable<[gameId: string, useServer: boolean], void>("answer_save_prompt");
 export const getVideoUrl = callable<[gameId: string, index: number], string | null>("get_video_url");
 export const uninstallGame = callable<[gameId: string], { error?: string }>("uninstall_game");
+export const getMetacritic = callable<[gameId: string], number | null>("get_metacritic");
