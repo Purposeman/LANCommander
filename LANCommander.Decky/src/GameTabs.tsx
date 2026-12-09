@@ -194,7 +194,7 @@ function GameInfoTab({ gameId, appId, details }: { gameId: string; appId: number
     ["Genres", details.genres.join(", ")],
     ["Released", released ? released.toLocaleDateString(undefined, { dateStyle: "medium" }) : null],
     ["Collections", details.collections.join(", ")],
-    ["Size", details.installSize ? formatBytes(details.installSize) : null],
+    ["On disk", details.installSize ? formatBytes(details.installSize) : null],
     ["Metacritic", metascore && <Metascore score={metascore} />],
   ];
 
@@ -225,9 +225,9 @@ type MediaItem = { kind: "video"; index: number } | { kind: "screenshot"; index:
 
 function mediaOf(details: GameDetails): MediaItem[] {
   return [
-    // Six of them, three in a row
-    ...details.screenshots.map((_, index): MediaItem => ({ kind: "screenshot", index })),
+    // The videos first, then the six screenshots, three in a row
     ...details.videos.map((_, index): MediaItem => ({ kind: "video", index })),
+    ...details.screenshots.map((_, index): MediaItem => ({ kind: "screenshot", index })),
   ];
 }
 
