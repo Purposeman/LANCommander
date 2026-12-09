@@ -107,6 +107,13 @@ export function SettingsPanel() {
           </ButtonItem>
         </PanelSectionRow>
       </PanelSection>
+      <PanelSection title="About">
+        <PanelSectionRow>
+          <Field label="Version" focusable>
+            {settings?.version ?? "Unknown"}
+          </Field>
+        </PanelSectionRow>
+      </PanelSection>
     </>
   );
 }

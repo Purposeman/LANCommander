@@ -27,6 +27,16 @@ METACRITIC = RUNTIME / "metacritic"
 DETAILS_AT_ONCE = 3
 
 
+def plugin_version() -> str | None:
+    version = getattr(decky, "DECKY_PLUGIN_VERSION", None)
+
+    if version:
+        return version
+
+    package = read_json(Path(decky.DECKY_PLUGIN_DIR) / "package.json") or {}
+
+    return package.get("version")
+
 
 def read_json(path: Path) -> dict | None:
     try:
@@ -178,6 +188,7 @@ class Plugin:
             "dataDir": str(data_dir) if data_dir else None,
             "home": str(HOME),
             "runScript": str(RUN_SCRIPT),
+            "version": plugin_version(),
         }
 
     async def set_path(self, name: str, path: str | None) -> dict:
