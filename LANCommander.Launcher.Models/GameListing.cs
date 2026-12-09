@@ -69,6 +69,18 @@ namespace LANCommander.Launcher.Models
         public List<string> Collections { get; set; } = [];
         public List<GameListingMedia> Screenshots { get; set; } = [];
         public List<GameDetailsVideo> Videos { get; set; } = [];
+
+        /// <summary>What the install downloads, or null if it isn't known, as without the server</summary>
+        public long? DownloadSize { get; set; }
+
+        /// <summary>What the install takes on disk, or null if it isn't known</summary>
+        public long? InstallSize { get; set; }
+
+        // The game's images, which the list only has for games in the local library
+        public GameListingMedia? Cover { get; set; }
+        public GameListingMedia? Background { get; set; }
+        public GameListingMedia? Logo { get; set; }
+        public GameListingMedia? Grid { get; set; }
     }
 
     public class GameDetailsVideo

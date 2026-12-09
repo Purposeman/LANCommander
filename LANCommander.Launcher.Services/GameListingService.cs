@@ -66,7 +66,7 @@ namespace LANCommander.Launcher.Services
                             game.Developers?.Select(c => c.Name), game.Publishers?.Select(c => c.Name),
                             game.Genres?.Select(g => g.Name), game.Platforms?.Select(p => p.Name),
                             game.Collections?.Select(c => c.Name).Where(n => CollectionAccessService.IsVisible(n, visibleCollections)),
-                            game.Media);
+                            game.Media, game.Archives);
                     }
                 }
                 catch (Exception ex)
@@ -100,7 +100,7 @@ namespace LANCommander.Launcher.Services
                     MimeType = m.MimeType,
                     Type = m.Type,
                     SortOrder = m.SortOrder,
-                }));
+                }), null);
         }
 
         private GameDetails BuildDetails(
@@ -113,8 +113,15 @@ namespace LANCommander.Launcher.Services
             IEnumerable<string>? genres,
             IEnumerable<string>? platforms,
             IEnumerable<string>? collections,
-            IEnumerable<SDK.Models.Media>? media)
+            IEnumerable<SDK.Models.Media>? media,
+            IEnumerable<SDK.Models.Archive>? archives)
         {
+            GameListingMedia? Artwork(MediaType type) =>
+                (media ?? []).Where(m => m.Type == type).OrderBy(m => m.SortOrder).Select(ToListingMedia).FirstOrDefault();
+
+            // As the launcher's install dialog counts them
+            var archiveList = archives?.ToList();
+
             static List<string> Names(IEnumerable<string>? names)
                 => (names ?? []).Where(n => !String.IsNullOrWhiteSpace(n)).Distinct().ToList();
 
@@ -141,6 +148,12 @@ namespace LANCommander.Launcher.Services
                     .OrderBy(m => m.SortOrder)
                     .Select(m => new GameDetailsVideo { Id = m.Id, Name = m.Name, StreamUrl = mediaClient.GetAbsoluteStreamUrl(m) })
                     .ToList(),
+                DownloadSize = archiveList is { Count: > 0 } ? archiveList.Sum(a => a.CompressedSize) : null,
+                InstallSize = archiveList is { Count: > 0 } ? archiveList.Sum(a => a.UncompressedSize) : null,
+                Cover = Artwork(MediaType.Cover),
+                Background = Artwork(MediaType.Background),
+                Logo = Artwork(MediaType.Logo),
+                Grid = Artwork(MediaType.Grid),
             };
         }
 
