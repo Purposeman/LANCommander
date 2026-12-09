@@ -6,7 +6,7 @@ from pathlib import Path
 
 import decky
 
-from lancommander import images, launcher
+from lancommander import images, launcher, metacritic
 from lancommander.installer import Installer
 
 HOME = Path(decky.DECKY_USER_HOME)
@@ -21,6 +21,7 @@ DETAILS = RUNTIME / "details"
 SAVES = RUNTIME / "saves"
 ADDONS = RUNTIME / "addons"
 SAVE_PROMPTS = RUNTIME / "save-prompts"
+METACRITIC = RUNTIME / "metacritic"
 
 # How many games' details are fetched at once for their images
 DETAILS_AT_ONCE = 3
@@ -388,3 +389,13 @@ class Plugin:
         except launcher.LauncherError as error:
             decky.logger.error("%s", error)
             return {"error": str(error)}
+
+    async def get_metacritic(self, game_id: str) -> int | None:
+        """The game's Metascore, looked up by its title"""
+        game_id = str(uuid.UUID(game_id))
+        game = self._game(game_id)
+
+        if not game:
+            return None
+
+        return await asyncio.to_thread(metacritic.score, game["title"], METACRITIC / f"{game_id}.json")
