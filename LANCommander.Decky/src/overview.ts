@@ -95,7 +95,8 @@ export function setSorting(
 
   sorting.set(appId, {
     ...sorting.get(appId),
-    size_on_disk: game.installed && game.installSize ? String(game.installSize) : "0",
+    // Without one, Steam shows no size under the game, as for its own games that aren't installed
+    size_on_disk: game.installed && game.installSize ? String(game.installSize) : undefined,
     ...(Number.isFinite(released) && released > 0 && { rt_original_release_date: released }),
     ...(game.metacritic && { metacritic_score: game.metacritic }),
   });
