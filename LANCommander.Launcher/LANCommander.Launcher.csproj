@@ -8,6 +8,14 @@
     <ApplicationIcon>LANCommanderDark.ico</ApplicationIcon>
   </PropertyGroup>
 
+  <!-- The fork's own version, shown in the launcher. Its real version stays the server's, which it must match. -->
+  <PropertyGroup>
+    <KaktusVersion>1.0.0</KaktusVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="KaktusVersion" Value="$(KaktusVersion)" />
+  </ItemGroup>
+
   <!-- Plugin allowlist for the bundled VLC runtime. Imported before the NuGet's own
        targets so its "copy everything" defaults never apply. -->
   <Import Project="$(MSBuildThisFileDirectory)..\build\VlcPlugins.props" />
