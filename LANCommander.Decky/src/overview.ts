@@ -22,6 +22,28 @@ function apply(appId: number) {
   // Steam's data is observable, so the library, the game's page and its menu follow
   data.installed = isInstalled;
   data.display_status = isInstalled ? INSTALLED : NOT_INSTALLED;
+  updateCollections(appId);
+}
+
+// The games whose dynamic collections, such as one of what's installed, are to be worked out again
+const changed = new Set<number>();
+let updateTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Steam works out its dynamic collections again only when it changes a game itself */
+function updateCollections(appId: number) {
+  changed.add(appId);
+  clearTimeout(updateTimer);
+
+  updateTimer = setTimeout(() => {
+    const overviews = [...changed].map(getOverview).filter(Boolean);
+    changed.clear();
+
+    try {
+      (window as any).collectionStore?.OnAppOverviewChange?.(overviews, []);
+    } catch (e) {
+      console.error("[LANCommander] Could not update Steam's dynamic collections", e);
+    }
+  }, 0);
 }
 
 /**
@@ -31,6 +53,9 @@ function apply(appId: number) {
 export function setInstalled(appId: number, isInstalled: boolean): void {
   installed.set(appId, isInstalled);
   apply(appId);
+
+  // Those Steam worked out before may hold it as Steam sees a shortcut: installed
+  updateCollections(appId);
 }
 
 export function forget(appId: number): void {
