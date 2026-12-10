@@ -22,6 +22,8 @@ export type Game = {
   /** Bytes on disk once installed, if known */
   installSize?: number | null;
   releasedOn?: string | null;
+  /** The Metascore, once it has been looked up */
+  metacritic?: number | null;
   actions: GameAction[];
 } & Record<ArtworkKind, Media | null>;
 

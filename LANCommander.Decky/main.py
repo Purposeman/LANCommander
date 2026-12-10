@@ -52,6 +52,7 @@ class Plugin:
         self.refreshing = asyncio.Lock()
         self.installer = Installer(INSTALLS, self._install_paths, self._installs_changed, self._install_finished)
         self.videos = None
+        self.metascores: asyncio.Task | None = None
 
         try:
             from lancommander.videos import VideoServer
@@ -67,6 +68,9 @@ class Plugin:
 
     async def _unload(self):
         self.prompt_watcher.cancel()
+
+        if self.metascores:
+            self.metascores.cancel()
 
         await self.installer.stop()
 
@@ -147,6 +151,7 @@ class Plugin:
             # For Steam to sort by
             game["installSize"] = details.get("installSize")
             game["releasedOn"] = details.get("releasedOn")
+            game["metacritic"] = metacritic.cached(game["title"], METACRITIC / f"{game['id']}.json")[0]
 
         return listing
 
@@ -168,6 +173,27 @@ class Plugin:
                     decky.logger.error("%s", error)
 
         await asyncio.gather(*(fetch(game_id) for game_id in missing))
+
+    async def _look_up_metascores(self) -> None:
+        """
+        Looks up the Metascores of the games that haven't had theirs looked up lately, one at a time, so Steam
+        can sort by them. Each found is sent to the frontend as it's found.
+        """
+        for game in list((self.listing or {}).get("games", [])):
+            path = METACRITIC / f"{game['id']}.json"
+
+            if metacritic.cached(game["title"], path)[1]:
+                continue
+
+            try:
+                found = await asyncio.to_thread(metacritic.score, game["title"], path)
+            except Exception as error:  # One game's lookup going wrong doesn't stop the others
+                decky.logger.error("Could not look up the Metascore of %s: %s", game["title"], error)
+                continue
+
+            if found:
+                game["metacritic"] = found
+                await decky.emit("metascore", game["id"], found)
 
     def _free_space(self, directory: str) -> int | None:
         try:
@@ -225,6 +251,9 @@ class Plugin:
 
             await self._fetch_missing_details(found_launcher, data_dir)
             self.listing = self._with_artwork(self.listing)
+
+            if not self.metascores or self.metascores.done():
+                self.metascores = asyncio.create_task(self._look_up_metascores())
 
             self._write_run_script()
 

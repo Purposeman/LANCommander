@@ -61,6 +61,7 @@ export function keepInstallState(): () => void {
 interface Sorting {
   size_on_disk?: string;
   rt_original_release_date?: number;
+  metacritic_score?: number;
 }
 
 const sorting = new Map<number, Sorting>();
@@ -88,7 +89,7 @@ function applySorting(appId: number) {
  */
 export function setSorting(
   appId: number,
-  game: { installed: boolean; installSize?: number | null; releasedOn?: string | null },
+  game: { installed: boolean; installSize?: number | null; releasedOn?: string | null; metacritic?: number | null },
 ): void {
   const released = game.releasedOn ? Math.floor(Date.parse(game.releasedOn) / 1000) : NaN;
 
@@ -96,6 +97,13 @@ export function setSorting(
     ...sorting.get(appId),
     size_on_disk: game.installed && game.installSize ? String(game.installSize) : "0",
     ...(Number.isFinite(released) && released > 0 && { rt_original_release_date: released }),
+    ...(game.metacritic && { metacritic_score: game.metacritic }),
   });
+  applySorting(appId);
+}
+
+/** The game's Metascore, when it has been looked up */
+export function setMetascore(appId: number, score: number): void {
+  sorting.set(appId, { ...sorting.get(appId), metacritic_score: score });
   applySorting(appId);
 }

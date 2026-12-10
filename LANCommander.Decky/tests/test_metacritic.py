@@ -1,4 +1,7 @@
+import json
 import sys
+import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -28,6 +31,21 @@ class MetacriticTests(unittest.TestCase):
         self.assertIsNone(metacritic.parse(page("SteamWorld Dig 2", 88), "SteamWorld Dig"))
         self.assertIsNone(metacritic.parse(page("Unscored", None), "Unscored"))
         self.assertIsNone(metacritic.parse({}, "Anything"))
+
+    def test_knows_when_a_score_was_looked_up_too_long_ago(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cache = Path(directory) / "game.json"
+            self.assertEqual(metacritic.cached("Dredge", cache), (None, False))
+
+            cache.write_text(json.dumps({"title": "Dredge", "score": 80, "fetched": time.time()}))
+            self.assertEqual(metacritic.cached("Dredge", cache), (80, True))
+            self.assertEqual(metacritic.cached("Renamed", cache), (None, False))
+
+            cache.write_text(json.dumps({"title": "Dredge", "score": 80, "fetched": time.time() - metacritic.FOUND_FOR - 1}))
+            self.assertEqual(metacritic.cached("Dredge", cache), (80, False))
+
+            cache.write_text(json.dumps({"title": "Dredge", "score": None, "fetched": time.time() - metacritic.NOT_FOUND_FOR - 1}))
+            self.assertEqual(metacritic.cached("Dredge", cache), (None, False))
 
 
 if __name__ == "__main__":

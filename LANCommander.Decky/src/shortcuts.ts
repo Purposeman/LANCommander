@@ -1,6 +1,7 @@
+import { addEventListener, removeEventListener } from "@decky/api";
 import { ArtworkKind, Game, getArtwork, getSettings, getShortcuts, setShortcut, Shortcut } from "./backend";
 import { addToCollection, removeFromCollection } from "./collection";
-import { forget, setInstalled, setSorting } from "./overview";
+import { forget, setInstalled, setMetascore, setSorting } from "./overview";
 import { setTabApps } from "./tabCollection";
 import { apps, shortcutExists, waitForSteam } from "./steam";
 
@@ -23,6 +24,17 @@ export const getShortcutAppId = (gameId: string): number | undefined => shortcut
 
 export const findGameId = (appId: number): string | undefined =>
   Object.keys(shortcuts).find((gameId) => shortcuts[gameId].appId === appId);
+
+/** Gives the shortcuts the Metascores the backend looks up after a refresh, so Steam can sort by them */
+export function followMetascores(): () => void {
+  const listener = addEventListener<[string, number]>("metascore", (gameId, score) => {
+    const appId = getShortcutAppId(gameId);
+
+    if (appId) setMetascore(appId, score);
+  });
+
+  return () => removeEventListener("metascore", listener);
+}
 
 /**
  * Gives every game a Steam shortcut, as Unifideck does, so Steam's own library, game page and menus show

@@ -11,7 +11,7 @@ import { addUninstallToMenu } from "./menuPatch";
 import { askForSaveOnLaunch } from "./savePrompt";
 import { SettingsPanel } from "./SettingsPanel";
 import { keepInstallState } from "./overview";
-import { loadShortcuts } from "./shortcuts";
+import { followMetascores, loadShortcuts } from "./shortcuts";
 import { load, refresh } from "./store";
 
 async function start() {
@@ -28,6 +28,7 @@ export default definePlugin(() => {
   const stopAsking = askForActionOnLaunch();
   const stopFollowing = followInstalls();
   const stopKeeping = keepInstallState();
+  const stopFollowingScores = followMetascores();
   const stopInstalling = installFromSteam();
   const removeInfo = addGameInfo();
   const removeUninstall = addUninstallToMenu();
@@ -45,6 +46,7 @@ export default definePlugin(() => {
       removeUninstall();
       removeInfo();
       stopInstalling();
+      stopFollowingScores();
       stopKeeping();
       stopFollowing();
       stopAsking();

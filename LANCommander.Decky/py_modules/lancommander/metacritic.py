@@ -99,18 +99,27 @@ def parse(data: dict | None, title: str) -> int | None:
     return score if isinstance(score, int) and score > 0 else None
 
 
+def cached(title: str, cache: Path) -> tuple[int | None, bool]:
+    """The score last found for the game, and whether it's fresh enough not to be looked up again"""
+    try:
+        found = json.loads(cache.read_text())
+    except (OSError, ValueError):
+        return None, False
+
+    if not isinstance(found, dict) or found.get("title") != title:
+        return None, False
+
+    age = time.time() - found.get("fetched", 0)
+
+    return found.get("score"), age < (FOUND_FOR if found.get("score") else NOT_FOUND_FOR)
+
+
 def score(title: str, cache: Path, timeout: float = 10) -> int | None:
     """The game's Metascore, from the cache while it's fresh"""
-    try:
-        cached = json.loads(cache.read_text())
-    except (OSError, ValueError):
-        cached = None
+    known, fresh = cached(title, cache)
 
-    if cached and cached.get("title") == title:
-        age = time.time() - cached.get("fetched", 0)
-
-        if age < (FOUND_FOR if cached.get("score") else NOT_FOUND_FOR):
-            return cached.get("score")
+    if fresh:
+        return known
 
     found = None
 
@@ -122,7 +131,7 @@ def score(title: str, cache: Path, timeout: float = 10) -> int | None:
                 break
     except Unreachable:
         # Asked again next time, keeping what was found before
-        return cached.get("score") if cached and cached.get("title") == title else None
+        return known
 
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps({"title": title, "score": found, "fetched": time.time()}))
