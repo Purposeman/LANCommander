@@ -87,7 +87,7 @@ function PlayBarStatus({ game, details }: { game: Game; details: GameDetails | n
     );
   }
 
-  if (!game.installed && details?.downloadSize) return <Stat label="Download Size">{formatBytes(details.downloadSize)}</Stat>;
+  if (!game.installed && details?.installSize) return <Stat label="Space Required">{formatBytes(details.installSize)}</Stat>;
 
   return null;
 }

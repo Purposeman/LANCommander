@@ -231,7 +231,7 @@ function GameInfoTab({ gameId, appId, details }: { gameId: string; appId: number
     ["Genres", details.genres.join(", ")],
     ["Released", released ? released.toLocaleDateString(undefined, { dateStyle: "medium" }) : null],
     ["Collections", details.collections.join(", ")],
-    ["On disk", details.installSize ? formatBytes(details.installSize) : null],
+    ["Download size", details.downloadSize ? formatBytes(details.downloadSize) : null],
     ["Metacritic", metascore && <Metascore score={metascore} />],
   ];
 
