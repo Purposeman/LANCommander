@@ -69,7 +69,7 @@
                 BorderBrush="{DynamicResource HairlineBorderBrush}"
                 BorderThickness="0,1,0,0"
                 Padding="10,0">
-            <Grid ColumnDefinitions="Auto,*,Auto" Height="56">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto" Height="56">
 
                 <!-- Left: connection status. Online it refreshes the library, offline it reconnects,
                      and while an import runs it becomes that import's progress. -->
@@ -114,8 +114,16 @@
                                  ToolTip.Tip="Syncing library" />
                 </Panel>
 
+                <!-- The launcher's version, with the fork's own -->
+                <TextBlock Grid.Column="1"
+                           Text="{Binding VersionName}"
+                           VerticalAlignment="Center"
+                           Margin="8,0,0,0"
+                           FontSize="12"
+                           Foreground="{DynamicResource TextTertiaryBrush}" />
+
                 <!-- Center: active download OR idle downloads button -->
-                <Panel Grid.Column="1" HorizontalAlignment="Stretch" Margin="16,0">
+                <Panel Grid.Column="2" HorizontalAlignment="Stretch" Margin="16,0">
 
                     <!-- Active download progress -->
                     <Button Classes="Text"
@@ -219,7 +227,7 @@
                     </StackPanel>
                 </Panel>
                 
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
                     <!-- Plugin footer items, ordered in code-behind -->
                     <StackPanel x:Name="FooterPluginItems" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" />
 

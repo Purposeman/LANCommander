@@ -59,6 +59,21 @@ public partial class ShellViewModel : ViewModelBase
 
     public bool IsTitlebarTinted => true;
 
+    /// <summary>The launcher's version and the fork's own, as shown in the footer</summary>
+    public string VersionName { get; } = BuildVersionName();
+
+    private static string BuildVersionName()
+    {
+        var kaktus = typeof(ShellViewModel).Assembly
+            .GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
+            .OfType<System.Reflection.AssemblyMetadataAttribute>()
+            .FirstOrDefault(a => a.Key == "KaktusVersion")?.Value;
+
+        var version = LANCommander.SDK.Helpers.VersionHelper.GetCurrentVersion().ToString();
+
+        return string.IsNullOrEmpty(kaktus) ? version : $"{version} Kaktus {kaktus}";
+    }
+
     /// <summary>
     /// Which left rail sits beside the content. The rail lives in the shell rather than in each page,
     /// so it stays put while the content beside it changes, such as when a game's details open.
