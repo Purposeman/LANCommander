@@ -71,7 +71,11 @@ export function keepInstallState(): () => void {
     // After Steam has taken in the change
     clearTimeout(timer);
     timer = setTimeout(() => {
-      installed.forEach((_, appId) => apply(appId));
+      installed.forEach((_, appId) => {
+        apply(appId);
+        // Steam has worked out its collections with what it wrote, whether or not it's still there
+        updateCollections(appId);
+      });
       sorting.forEach((_, appId) => applySorting(appId));
     }, 0);
   });
