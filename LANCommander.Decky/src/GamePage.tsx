@@ -48,8 +48,8 @@ function PlayBarStatus({ game, details }: { game: Game; details: GameDetails | n
     const fraction = current.totalBytes > 0 ? current.bytesDownloaded / current.totalBytes : null;
 
     return (
-      <Focusable flow-children="horizontal" style={{ display: "flex", alignItems: "center", gap: "20px", marginRight: "24px" }}>
-        <div style={{ width: "300px", whiteSpace: "nowrap" }}>
+      <Focusable flow-children="horizontal" style={{ flex: 1, display: "flex", alignItems: "center", gap: "20px", marginRight: "24px" }}>
+        <div style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap" }}>
           {/* Two lines, as Steam's play bar cuts off a third */}
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
             <div className={classes.PlayBarLabel} style={{ color: "#1a9fff", flexShrink: 0 }}>
@@ -96,7 +96,7 @@ function PlayBarStatus({ game, details }: { game: Game; details: GameDetails | n
  * Draws the status into Steam's play bar, next to Last Played and Play Time. It belongs to this page, so it's
  * drawn from here into a place kept in the bar, which is put back if Steam draws the bar anew.
  */
-function InPlayBar({ near, children }: { near: HTMLElement | null; children: ReactNode }) {
+function InPlayBar({ near, wide, children }: { near: HTMLElement | null; wide: boolean; children: ReactNode }) {
   const [place, setPlace] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -125,6 +125,18 @@ function InPlayBar({ near, children }: { near: HTMLElement | null; children: Rea
     };
   }, [near]);
 
+  // While it's wide, it takes the place of Last Played and Play Time, as Steam's own downloads do
+  useEffect(() => {
+    if (!place) return;
+
+    const steamStats = () => [...(place.parentElement?.children ?? [])].filter((e) => e !== place) as HTMLElement[];
+
+    place.style.flex = wide ? "1 1 auto" : "";
+    if (wide) steamStats().forEach((e) => (e.style.display = "none"));
+
+    return () => steamStats().forEach((e) => (e.style.display = ""));
+  }, [place, wide]);
+
   return place ? createPortal(children, place) : null;
 }
 
@@ -135,13 +147,15 @@ export function GameInfo({ appId }: { appId: number }) {
   const game = gameId ? listing?.games.find((g) => g.id === gameId) : undefined;
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const details = useDetails(game?.id);
+  const { current, queued } = useInstalls();
+  const installing = !!game && (current?.gameId === game.id || queued.some((item) => item.gameId === game.id));
 
   if (!game) return null;
 
   return (
     // Room at the bottom, so the last of it scrolls clear of Steam's footer
     <div ref={setElement} style={{ padding: "16px 2.8vw 72px", display: "flex", flexDirection: "column", gap: "16px" }}>
-      <InPlayBar near={element}>
+      <InPlayBar near={element} wide={installing}>
         <PlayBarStatus game={game} details={details} />
       </InPlayBar>
       <GameTabs game={game} appId={appId} details={details} />
