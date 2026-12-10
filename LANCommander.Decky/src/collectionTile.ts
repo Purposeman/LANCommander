@@ -1,4 +1,5 @@
 import { fakeRenderComponent, findModule } from "@decky/ui";
+import { useEffect, useState } from "react";
 
 // Steam's tile for a collection, with the covers of its games, as its own Game Info shows them. Its module
 // exports it with a grid of them and a drop target, all MobX observers whose code can't be told apart, and
@@ -7,8 +8,37 @@ let tile: any = undefined;
 
 const isGridSizes = (value: any) => value && typeof value === "object" && value.childWidth > 0 && "gridColumnGap" in value;
 
+const isTileModule = (m: any) => m && typeof m === "object" && Object.values(m).some(isGridSizes);
+
+/**
+ * The tile's module, from Steam's modules as they are now. Decky gathers them as the plugin loads, before a
+ * Steam just started may have been able to run this one.
+ */
+function findTileModule(): any {
+  const known = findModule(isTileModule);
+
+  if (known) return known;
+
+  let require: any;
+  (window as any).webpackChunksteamui?.push([[Symbol("lancommander")], {}, (r: any) => (require = r)]);
+
+  for (const [id, factory] of Object.entries<any>(require?.m ?? {})) {
+    if (!String(factory).includes("gridColumnGap")) continue;
+
+    try {
+      const module = require(id);
+
+      if (isTileModule(module)) return module;
+    } catch (e) {
+      // Not this one
+    }
+  }
+
+  return null;
+}
+
 function find(): any {
-  const module = findModule((m: any) => m && typeof m === "object" && Object.values(m).some(isGridSizes));
+  const module = findTileModule();
 
   if (!module) return null;
 
@@ -34,9 +64,12 @@ function find(): any {
 
 /**
  * Looks for Steam's collection tile. It tells the tile apart by how it fails to draw outside React, so it
- * must not run while React draws.
+ * must not run while React draws. Steam runs the tile's code only once it has drawn a collection, so on a
+ * Steam just started it isn't there yet.
  */
 export function findCollectionTile(): void {
+  if (tile) return;
+
   try {
     tile = find();
   } catch (e) {
@@ -47,8 +80,19 @@ export function findCollectionTile(): void {
   if (!tile) console.warn("[LANCommander] Steam's collection tile wasn't found, so the plugin draws its own");
 }
 
-/** Steam's collection tile, or null if it wasn't found */
-export const getCollectionTile = (): any => tile ?? null;
+/** Steam's collection tile, looked for again after drawing if it wasn't found before, or null */
+export function useCollectionTile(): any {
+  const [found, setFound] = useState<any>(() => tile ?? null);
+
+  useEffect(() => {
+    if (found) return;
+
+    findCollectionTile();
+    if (tile) setFound(() => tile);
+  }, []);
+
+  return found;
+}
 
 /** The size Steam's own Game Info gives the tiles */
 export const COVER_SIZE_MEDIUM = 2;

@@ -13,7 +13,7 @@ import {
   restoreSave,
   SaveInfo,
 } from "./backend";
-import { COVER_SIZE_MEDIUM, getCollectionTile, TILE_GAP, TILE_SIZE } from "./collectionTile";
+import { COVER_SIZE_MEDIUM, TILE_GAP, TILE_SIZE, useCollectionTile } from "./collectionTile";
 import { formatBytes } from "./installs";
 import { localize } from "./steam";
 
@@ -96,7 +96,7 @@ function scrollClearOfFooter(tile: HTMLElement | null) {
 /** The Steam collections the game is in, with Steam's own tiles as its Game Info section has them */
 function SteamCollections({ appId }: { appId: number }) {
   const collections: any[] = (window as any).collectionStore?.GetCollectionListForAppID?.(appId) ?? [];
-  const Tile = getCollectionTile();
+  const Tile = useCollectionTile();
 
   if (!collections.length) return null;
 
