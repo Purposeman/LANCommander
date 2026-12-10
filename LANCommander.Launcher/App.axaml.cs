@@ -147,6 +147,10 @@ public partial class App : Application
                 var protocolLogger = Services.GetRequiredService<ILogger<ProtocolRequestHandler>>();
                 _ = Task.Run(() => ProtocolHandlerRegistration.Register(protocolLogger));
 
+                // On Linux the launcher puts itself in the application menu, as nothing installs it
+                var menuLogger = Services.GetRequiredService<ILoggerFactory>().CreateLogger("LinuxMenuEntry");
+                _ = Task.Run(() => LANCommander.Launcher.Services.Desktop.LinuxMenuEntry.Register(menuLogger));
+
                 var protocolHandler = Services.GetRequiredService<ProtocolRequestHandler>();
                 protocolHandler.Attach(mainViewModel, mainWindow.RestoreFromTray);
 
