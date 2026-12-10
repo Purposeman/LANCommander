@@ -56,7 +56,7 @@ public static class ProtocolHandlerRegistration
     /// What starts this launcher: an AppImage is mounted at a new temporary path each run, so its
     /// handler must name the image itself, and a launcher run through <c>dotnet</c> needs its assembly.
     /// </summary>
-    private static (string Executable, string? Assembly)? GetLaunchCommand()
+    internal static (string Executable, string? Assembly)? GetLaunchCommand()
     {
         var appImage = Environment.GetEnvironmentVariable("APPIMAGE");
 
@@ -98,12 +98,7 @@ public static class ProtocolHandlerRegistration
 
     private static void RegisterLinux((string Executable, string? Assembly) command, ILogger logger)
     {
-        var dataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
-
-        if (string.IsNullOrWhiteSpace(dataHome))
-            dataHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share");
-
-        var applications = Path.Combine(dataHome, "applications");
+        var applications = Path.Combine(GetLinuxDataHome(), "applications");
         var path = Path.Combine(applications, LinuxDesktopFileName);
 
         var exec = string.Join(' ', new[] { command.Executable, command.Assembly }
@@ -124,6 +119,16 @@ public static class ProtocolHandlerRegistration
         // Every start, not just when the entry changes: another app may have claimed the scheme since,
         // and a first attempt may have run before xdg-utils was installed
         RunBestEffort("xdg-mime", logger, "default", LinuxDesktopFileName, MimeType);
+    }
+
+    /// <summary>Where the user's desktop entries and icons go: <c>$XDG_DATA_HOME</c>, or <c>~/.local/share</c></summary>
+    internal static string GetLinuxDataHome()
+    {
+        var dataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+
+        return string.IsNullOrWhiteSpace(dataHome)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share")
+            : dataHome;
     }
 
     internal static string BuildLinuxDesktopEntry(string exec) =>
@@ -160,7 +165,7 @@ public static class ProtocolHandlerRegistration
         return quoted.ToString().Replace("\\", "\\\\").Replace("%", "%%");
     }
 
-    private static void RunBestEffort(string fileName, ILogger logger, params string[] arguments)
+    internal static void RunBestEffort(string fileName, ILogger logger, params string[] arguments)
     {
         try
         {
