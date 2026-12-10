@@ -3,7 +3,7 @@ import { ArtworkKind, Game, getArtwork, getSettings, getShortcuts, setShortcut, 
 import { addToCollection, removeFromCollection } from "./collection";
 import { forget, setInstalled, setMetascore, setSorting } from "./overview";
 import { setTabApps } from "./tabCollection";
-import { apps, shortcutExists, waitForSteam } from "./steam";
+import { apps, getOverview, shortcutExists, waitForSteam } from "./steam";
 
 // Steam's number for each kind of image
 const ARTWORK: [ArtworkKind, number][] = [
@@ -102,8 +102,14 @@ async function ensureShortcut(game: Game, runScript: string) {
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
 
-    apps().SetShortcutName(appId, game.title);
     apps().SetShortcutLaunchOptions(appId, game.id);
+  }
+
+  // Steam sometimes misses the name of a shortcut just made and names it after the script it runs
+  const name = getOverview(shortcut.appId)?.display_name;
+
+  if (name !== undefined && name !== game.title) {
+    apps().SetShortcutName(shortcut.appId, game.title);
   }
 
   for (const [kind, assetType] of ARTWORK) {
