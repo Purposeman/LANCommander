@@ -4,6 +4,15 @@ import { useEffect, useState } from "react";
 import { Addon, cancelInstall, Game, GameDetails, getAddons, getDetails, getInstallDirectories, installGame, InstallDirectory } from "./backend";
 import { formatBytes, getInstallState } from "./installs";
 
+async function startInstall(game: Game, directory: string, addons: string[] | null) {
+  try {
+    await installGame(game.id, directory, addons);
+  } catch (e) {
+    console.error(`[LANCommander] Could not install ${game.title}`, e);
+    toaster.toast({ title: game.title, body: String(e).includes("Not enough space") ? "Not enough space" : "Could not start the install" });
+  }
+}
+
 function InstallDialog({ game, closeModal }: { game: Game; closeModal?: () => void }) {
   const [directories, setDirectories] = useState<InstallDirectory[] | null>(null);
   // Null until known. Without a list of them, the launcher installs the mods for this platform itself.
@@ -37,15 +46,9 @@ function InstallDialog({ game, closeModal }: { game: Game; closeModal?: () => vo
     });
   }
 
-  async function install(directory: string) {
+  function install(directory: string) {
     closeModal?.();
-
-    try {
-      await installGame(game.id, directory, addons && addons.length > 0 ? [...selected] : null);
-    } catch (e) {
-      console.error(`[LANCommander] Could not install ${game.title}`, e);
-      toaster.toast({ title: game.title, body: String(e).includes("Not enough space") ? "Not enough space" : "Could not start the install" });
-    }
+    startInstall(game, directory, addons && addons.length > 0 ? [...selected] : null);
   }
 
   return (
@@ -104,7 +107,21 @@ function InstallDialog({ game, closeModal }: { game: Game; closeModal?: () => vo
   );
 }
 
-/** Asks where to install the game, or tells how far it has come if it's already being installed */
+/**
+ * Installs the game in the one install folder there is, or asks where to install it when there are several,
+ * or which mods to install with it when it has some
+ */
+async function install(game: Game) {
+  const [directories, addons] = await Promise.all([
+    getInstallDirectories().catch(() => []),
+    getAddons(game.id).then((result) => (result.error ? [] : result.addons), () => []),
+  ]);
+
+  if (directories.length === 1 && addons.length === 0) startInstall(game, directories[0].path, null);
+  else showModal(<InstallDialog game={game} />);
+}
+
+/** Installs the game, or tells how far it has come if it's already being installed */
 export function requestInstall(game: Game): void {
   const { current, queued } = getInstallState();
 
@@ -125,6 +142,6 @@ export function requestInstall(game: Game): void {
       />,
     );
   } else {
-    showModal(<InstallDialog game={game} />);
+    install(game);
   }
 }
