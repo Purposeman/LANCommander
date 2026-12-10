@@ -67,6 +67,7 @@ class Plugin:
 
     async def _unload(self):
         self.prompt_watcher.cancel()
+
         await self.installer.stop()
 
         if self.videos:
@@ -145,6 +146,7 @@ class Plugin:
 
             # For Steam to sort by
             game["installSize"] = details.get("installSize")
+            game["releasedOn"] = details.get("releasedOn")
 
         return listing
 

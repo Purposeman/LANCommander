@@ -21,6 +21,7 @@ export type Game = {
   inLibrary: boolean;
   /** Bytes on disk once installed, if known */
   installSize?: number | null;
+  releasedOn?: string | null;
   actions: GameAction[];
 } & Record<ArtworkKind, Media | null>;
 

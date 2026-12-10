@@ -35,7 +35,7 @@ export function setInstalled(appId: number, isInstalled: boolean): void {
 
 export function forget(appId: number): void {
   installed.delete(appId);
-  sizes.delete(appId);
+  sorting.delete(appId);
 }
 
 /** Steam writes its own data over the change whenever a shortcut changes, so it's made again */
@@ -47,7 +47,7 @@ export function keepInstallState(): () => void {
     clearTimeout(timer);
     timer = setTimeout(() => {
       installed.forEach((_, appId) => apply(appId));
-      sizes.forEach((_, appId) => applySize(appId));
+      sorting.forEach((_, appId) => applySorting(appId));
     }, 0);
   });
 
@@ -57,20 +57,45 @@ export function keepInstallState(): () => void {
   };
 }
 
-// Each shortcut's game's size on disk, by app id
-const sizes = new Map<number, string>();
-
-function applySize(appId: number) {
-  const overview = getOverview(appId);
-  const size = sizes.get(appId);
-
-  if (overview && size && overview.size_on_disk !== size) overview.size_on_disk = size;
+// What Steam sorts each shortcut's game by, as Steam keeps it for its own games, by app id
+interface Sorting {
+  size_on_disk?: string;
+  rt_original_release_date?: number;
 }
 
-/** The game's size on disk, which Steam sorts by, kept as text as Steam keeps it for its own games */
-export function setSizeOnDisk(appId: number, bytes: number | null | undefined): void {
-  if (!bytes) return;
+const sorting = new Map<number, Sorting>();
 
-  sizes.set(appId, String(bytes));
-  applySize(appId);
+function applySorting(appId: number) {
+  const overview = getOverview(appId);
+  const fields = sorting.get(appId);
+
+  if (!overview || !fields) return;
+
+  for (const [key, value] of Object.entries(fields) as [keyof Sorting, any][]) {
+    if (overview[key] === value) continue;
+
+    overview[key] = value;
+
+    // Steam remembers the year it shows the game under
+    if (key === "rt_original_release_date") overview.__cachedReleaseYearString = undefined;
+  }
+}
+
+/**
+ * What Steam sorts the game by. Its size is given only while it's installed, as Steam lists what isn't
+ * installed after what is, and sizes on both sides would give it two sections of the same name, which
+ * breaks the grid when the sorting is changed.
+ */
+export function setSorting(
+  appId: number,
+  game: { installed: boolean; installSize?: number | null; releasedOn?: string | null },
+): void {
+  const released = game.releasedOn ? Math.floor(Date.parse(game.releasedOn) / 1000) : NaN;
+
+  sorting.set(appId, {
+    ...sorting.get(appId),
+    size_on_disk: game.installed && game.installSize ? String(game.installSize) : "0",
+    ...(Number.isFinite(released) && released > 0 && { rt_original_release_date: released }),
+  });
+  applySorting(appId);
 }
