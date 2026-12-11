@@ -10,7 +10,7 @@
 
   <!-- The fork's own version, shown in the launcher. Its real version stays the server's, which it must match. -->
   <PropertyGroup>
-    <KaktusVersion>1.0.0</KaktusVersion>
+    <KaktusVersion>1.0.1</KaktusVersion>
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="KaktusVersion" Value="$(KaktusVersion)" />
