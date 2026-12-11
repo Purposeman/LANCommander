@@ -61,6 +61,8 @@ namespace LANCommander.Launcher.Models
         public Guid Id { get; set; }
         public string Title { get; set; } = "";
         public string? Description { get; set; }
+        /// <summary>The server's notes about the game, in Markdown, or null if it has none</summary>
+        public string? Notes { get; set; }
         public DateTime? ReleasedOn { get; set; }
         public List<string> Developers { get; set; } = [];
         public List<string> Publishers { get; set; } = [];

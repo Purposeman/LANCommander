@@ -62,7 +62,7 @@ namespace LANCommander.Launcher.Services
                     {
                         var visibleCollections = await collectionAccessService.GetVisibleCollectionNamesAsync();
 
-                        return BuildDetails(game.Id, game.Title, game.Description, game.ReleasedOn,
+                        return BuildDetails(game.Id, game.Title, game.Description, game.Notes, game.ReleasedOn,
                             game.Developers?.Select(c => c.Name), game.Publishers?.Select(c => c.Name),
                             game.Genres?.Select(g => g.Name), game.Platforms?.Select(p => p.Name),
                             game.Collections?.Select(c => c.Name).Where(n => CollectionAccessService.IsVisible(n, visibleCollections)),
@@ -86,7 +86,7 @@ namespace LANCommander.Launcher.Services
                 .Include(g => g.Collections)
                 .FirstOrDefaultAsync(g => g.Id == gameId);
 
-            return local == null ? null : BuildDetails(local.Id, local.Title, local.Description, local.ReleasedOn,
+            return local == null ? null : BuildDetails(local.Id, local.Title, local.Description, local.Notes, local.ReleasedOn,
                 local.Developers?.Select(c => c.Name), local.Publishers?.Select(c => c.Name),
                 local.Genres?.Select(g => g.Name), local.Platforms?.Select(p => p.Name),
                 // Only those the user may see are kept in the local library
@@ -107,6 +107,7 @@ namespace LANCommander.Launcher.Services
             Guid id,
             string title,
             string? description,
+            string? notes,
             DateTime? releasedOn,
             IEnumerable<string>? developers,
             IEnumerable<string>? publishers,
@@ -130,6 +131,7 @@ namespace LANCommander.Launcher.Services
                 Id = id,
                 Title = title,
                 Description = description,
+                Notes = String.IsNullOrWhiteSpace(notes) ? null : notes,
                 // The server's default for an unknown date
                 ReleasedOn = releasedOn is { Year: > 1 } ? releasedOn : null,
                 Developers = Names(developers),
