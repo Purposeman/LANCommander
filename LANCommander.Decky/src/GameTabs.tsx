@@ -15,6 +15,7 @@ import {
 } from "./backend";
 import { COVER_SIZE_MEDIUM, TILE_GAP, TILE_SIZE, useCollectionTile } from "./collectionTile";
 import { formatBytes } from "./installs";
+import { Markdown } from "./Markdown";
 import { localize } from "./steam";
 
 const toSource = (image: Image | null) =>
@@ -39,16 +40,16 @@ function useImage(load: () => Promise<Image | null>, key: unknown[]): string | n
 
 const ACCENT = "#1a9fff";
 
-const TABS = ["info", "media", "saves"] as const;
+const TABS = ["info", "media", "notes", "saves"] as const;
 type Tab = (typeof TABS)[number];
 
-const TAB_TITLES: Record<Tab, string> = { info: "Game Info", media: "Media", saves: "Saves" };
+const TAB_TITLES: Record<Tab, string> = { info: "Game Info", media: "Media", notes: "Notes", saves: "Saves" };
 
 /** Pills like Tender's, which select their tab when chosen */
-function TabBar({ tab, onSelect }: { tab: Tab; onSelect: (tab: Tab) => void }) {
+function TabBar({ tabs, tab, onSelect }: { tabs: readonly Tab[]; tab: Tab; onSelect: (tab: Tab) => void }) {
   return (
     <Focusable flow-children="horizontal" style={{ display: "flex", justifyContent: "center", gap: "8px" }}>
-      {TABS.map((t) => (
+      {tabs.map((t) => (
         <Focusable
           key={t}
           onActivate={() => onSelect(t)}
@@ -477,16 +478,29 @@ export function useDetails(gameId: string | undefined): GameDetails | null {
   return details;
 }
 
-/** Game Info, Media and Saves, as Tender has them below the play bar */
+/** The server's notes about the game, focusable so the page scrolls to them */
+function NotesTab({ notes }: { notes: string }) {
+  return (
+    <Focusable style={{ fontSize: "15px" }} noFocusRing>
+      <Markdown text={notes} />
+    </Focusable>
+  );
+}
+
+/** Game Info, Media, Notes and Saves, as Tender has them below the play bar. Notes only if the server has some. */
 export function GameTabs({ game, appId, details }: { game: Game; appId: number; details: GameDetails | null }) {
-  const [tab, setTab] = useState<Tab>("info");
+  const notes = details?.notes?.trim() ? details.notes : null;
+  const tabs = TABS.filter((t) => t !== "notes" || notes);
+  const [selected, setTab] = useState<Tab>("info");
+  const tab = tabs.includes(selected) ? selected : "info";
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
       <style>{STYLE}</style>
-      <TabBar tab={tab} onSelect={setTab} />
+      <TabBar tabs={tabs} tab={tab} onSelect={setTab} />
       {tab === "info" && <GameInfoTab gameId={game.id} appId={appId} details={details} />}
       {tab === "media" && <MediaTab gameId={game.id} details={details} />}
+      {tab === "notes" && notes && <NotesTab notes={notes} />}
       {tab === "saves" && <SavesTab game={game} />}
     </div>
   );

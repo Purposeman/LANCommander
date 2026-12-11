@@ -37,6 +37,8 @@ export interface GameDetails {
   id: string;
   title: string;
   description: string | null;
+  /** The server's notes about the game, in Markdown */
+  notes?: string | null;
   releasedOn: string | null;
   developers: string[];
   publishers: string[];
