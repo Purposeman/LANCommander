@@ -32,12 +32,13 @@ public partial class GameDetailView : UserControl
 
         _tabs.Add((OverviewTabButton, OverviewContent));
         _tabs.Add((MediaTabButton, MediaContent));
+        _tabs.Add((NotesTabButton, NotesContent));
         _tabs.Add((IssuesTabButton, IssuesContent));
         _tabs.Add((ServersTabButton, ServersContent));
         SelectTab(OverviewTabButton);
 
-        // Opening another game can hide the Issues or Servers tab while it is selected; fall back to Overview
-        foreach (var conditionalTab in new[] { IssuesTabButton, ServersTabButton })
+        // Opening another game can hide the Notes, Issues or Servers tab while it is selected; fall back to Overview
+        foreach (var conditionalTab in new[] { NotesTabButton, IssuesTabButton, ServersTabButton })
         {
             conditionalTab.PropertyChanged += (_, e) =>
             {

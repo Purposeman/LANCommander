@@ -320,6 +320,9 @@
                             <Button x:Name="MediaTabButton" Classes="DetailTab"
                                     Content="Media" Click="TabButton_Click"
                                     IsVisible="{Binding HasMedia}" />
+                            <Button x:Name="NotesTabButton" Classes="DetailTab"
+                                    Content="Notes" Click="TabButton_Click"
+                                    IsVisible="{Binding Notes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                             <Button x:Name="IssuesTabButton" Classes="DetailTab"
                                     Content="Issues" Click="TabButton_Click"
                                     IsVisible="{Binding HasIssues}" />
@@ -387,15 +390,12 @@
                                     </CarouselControl.ItemTemplate>
                                 </CarouselControl>
                             </StackPanel>
-
-                            <!-- Notes -->
-                            <StackPanel x:Name="NotesSection" Spacing="10"
-                                        IsVisible="{Binding Notes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                                <TextBlock Text="NOTES" Classes="Kicker" />
-                                <controls:MarkdownTextBlock Text="{Binding Notes}"
-                                                             TextElement.Foreground="{DynamicResource TextSecondaryBrush}" />
-                            </StackPanel>
                         </StackPanel>
+
+                        <!-- Notes: the game's notes from the server, in Markdown -->
+                        <controls:MarkdownTextBlock x:Name="NotesContent"
+                                                     Text="{Binding Notes}"
+                                                     TextElement.Foreground="{DynamicResource TextSecondaryBrush}" />
 
                         <!-- Media: every screenshot and video in justified rows that fill the column,
                              each tile at its own aspect ratio -->
