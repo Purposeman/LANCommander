@@ -1,9 +1,10 @@
 import { fakeRenderComponent, findModule } from "@decky/ui";
 import { useEffect, useState } from "react";
+import { steamScopes } from "./steam";
 
 // Steam's tile for a collection, with the covers of its games, as its own Game Info shows them. Its module
 // exports it with a grid of them and a drop target, all MobX observers whose code can't be told apart, and
-// is found by the grid's sizes.
+// is found by the grid's sizes, or, in Steam built as modules, by the name its own Game Info uses.
 let tile: any = undefined;
 
 const isGridSizes = (value: any) => value && typeof value === "object" && value.childWidth > 0 && "gridColumnGap" in value;
@@ -37,7 +38,34 @@ function findTileModule(): any {
   return null;
 }
 
+// How Steam's own Game Info draws the tile, by a name its build gives it
+const TILE_IN_GAME_INFO = /\(\s*([\w$]+)\s*,\s*\{\s*bStartFocused:\s*!1\s*,\s*collection:/;
+
+/** The tile among Steam's variables, as named by its own Game Info, in Steam built as modules */
+function findInScopes(): any {
+  for (const scope of steamScopes()) {
+    for (const value of Object.values(scope)) {
+      if (typeof value !== "function") continue;
+
+      const source = String(value);
+
+      if (!source.includes("GetCollectionListForAppID") || !source.includes("eCoverSize")) continue;
+
+      const name = TILE_IN_GAME_INFO.exec(source)?.[1];
+      const found = name ? scope[name] : undefined;
+
+      if (found?.$$typeof || typeof found === "function") return found;
+    }
+  }
+
+  return null;
+}
+
 function find(): any {
+  const named = findInScopes();
+
+  if (named) return named;
+
   const module = findTileModule();
 
   if (!module) return null;
