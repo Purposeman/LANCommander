@@ -362,6 +362,7 @@ function MediaTab({ gameId, details }: { gameId: string; details: GameDetails | 
         <Focusable
           key={index}
           onActivate={() => showModal(<FullscreenViewer gameId={gameId} items={items} start={index} />)}
+          onGamepadFocus={(event: any) => scrollClearOfFooter(event.currentTarget)}
           focusClassName="lancommander-media-focus"
           style={{ aspectRatio: "16 / 9", borderRadius: "4px", overflow: "hidden", background: "#0004" }}
         >
