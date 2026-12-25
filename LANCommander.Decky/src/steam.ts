@@ -42,3 +42,13 @@ export function localize(token: string, fallback: string): string {
 
   return text && text !== token ? text : fallback;
 }
+
+/**
+ * The variables of Steam's own code, which Decky gathers since Steam was built as modules that export
+ * little. Older Steam and Decky have none.
+ */
+export function steamScopes(): any[] {
+  const scopes = steam.DFL?.moduleScopes;
+
+  return scopes ? [...scopes.values()].filter((scope: any) => scope && typeof scope === "object") : [];
+}

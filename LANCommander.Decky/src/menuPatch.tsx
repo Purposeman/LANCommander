@@ -2,14 +2,23 @@ import { ConfirmModal, fakeRenderComponent, findModuleChild, MenuItem, showModal
 import { toaster } from "@decky/api";
 import { Game, uninstallGame } from "./backend";
 import { findGameId } from "./shortcuts";
-import { localize } from "./steam";
+import { localize, steamScopes } from "./steam";
 import { getState, refresh } from "./store";
 
 // Steam's game menu is drawn by a class its module doesn't export, only a component that gives it the
-// window's navigator and instance
+// window's navigator and instance. Steam built as modules exports neither.
 const WRAPPER = /navigator:\w+,instance:\w+,\.\.\.\w+\}\)/;
 
+const isMenuClass = (value: any) => typeof value === "function" && !!value.prototype?.BuildManageSubmenu;
+
 function findMenuClass(): any {
+  // Steam built as modules has the class among its variables
+  for (const scope of steamScopes()) {
+    const menu = Object.values(scope).find(isMenuClass);
+
+    if (menu) return menu;
+  }
+
   const wrapper = findModuleChild((module: any) => {
     if (!module || typeof module !== "object") return undefined;
 
@@ -20,7 +29,7 @@ function findMenuClass(): any {
 
   const menu = fakeRenderComponent(() => wrapper({}))?.type;
 
-  return menu?.prototype?.BuildManageSubmenu ? menu : null;
+  return isMenuClass(menu) ? menu : null;
 }
 
 function uninstall(game: Game) {
