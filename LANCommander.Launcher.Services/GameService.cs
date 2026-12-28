@@ -43,6 +43,34 @@ namespace LANCommander.Launcher.Services
                 await dependentGames.LoadAsync();
         }
 
+        /// <summary>
+        /// Stores when the server last updated each game, also for games whose import was skipped as
+        /// unchanged, so the library can be sorted by it.
+        /// </summary>
+        public async Task StoreUpdatedOnAsync(IEnumerable<SDK.Models.EntityReference> references)
+        {
+            var stored = await Context.Set<Game>()
+                .Select(g => new { g.Id, g.UpdatedOn })
+                .ToDictionaryAsync(g => g.Id, g => g.UpdatedOn);
+
+            var changed = references
+                .Where(r => r.UpdatedOn != default && stored.TryGetValue(r.Id, out var updatedOn) && updatedOn != r.UpdatedOn)
+                .GroupBy(r => r.Id)
+                .ToDictionary(g => g.Key, g => g.First().UpdatedOn);
+
+            if (changed.Count == 0)
+                return;
+
+            var games = await Context.Set<Game>()
+                .Where(g => changed.Keys.Contains(g.Id))
+                .ToListAsync();
+
+            foreach (var game in games)
+                game.UpdatedOn = changed[game.Id];
+
+            await Context.SaveChangesAsync();
+        }
+
         public async Task<Dictionary<Guid, DateTime>> GetImportedOnMapAsync(IEnumerable<Guid> ids)
         {
             var idSet = ids.ToHashSet();

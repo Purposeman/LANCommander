@@ -5,7 +5,7 @@ using LANCommander.Launcher.Settings.Enums;
 
 namespace LANCommander.Launcher.Converters;
 
-/// <summary>Gives a sort option the short name the Sort lists show: Title, Released, Added …</summary>
+/// <summary>Gives a sort option the short name the Sort lists show: Title, Released, Updated …</summary>
 public class SortByLabelConverter : IValueConverter
 {
     public static readonly SortByLabelConverter Instance = new();
@@ -16,6 +16,7 @@ public class SortByLabelConverter : IValueConverter
             SortBy.Title          => "Title",
             SortBy.DateReleased   => "Released",
             SortBy.DateAdded      => "Added",
+            SortBy.DateUpdated    => "Updated",
             SortBy.RecentActivity => "Recent activity",
             SortBy.MostPlayed     => "Most played",
             _                     => value?.ToString()

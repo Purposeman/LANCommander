@@ -26,9 +26,9 @@ public partial class GameItemViewModel : ViewModelBase
     [ObservableProperty]
     private DateTime _releasedOn;
 
-    /// <summary>When the game was added to the server (its CreatedOn there)</summary>
+    /// <summary>When the game was last updated on the server, which adding it counts as</summary>
     [ObservableProperty]
-    private DateTime _addedOn;
+    private DateTime _updatedOn;
 
     [ObservableProperty]
     private bool _singleplayer;
@@ -108,7 +108,7 @@ public partial class GameItemViewModel : ViewModelBase
         Description = game.Description ?? string.Empty;
         SortTitle = game.SortTitle ?? game.Title ?? string.Empty;
         ReleasedOn = game.ReleasedOn;
-        AddedOn = game.CreatedOn;
+        UpdatedOn = game.UpdatedOn;
         Type = game.Type;
         ShowInLibrary = game.ShowInLibrary;
         Singleplayer = game.Singleplayer;
@@ -135,7 +135,7 @@ public partial class GameItemViewModel : ViewModelBase
         Description = game.Description ?? string.Empty;
         SortTitle = game.SortTitle ?? game.Title ?? string.Empty;
         ReleasedOn = game.ReleasedOn;
-        AddedOn = game.CreatedOn;
+        UpdatedOn = game.UpdatedOn;
         Type = game.Type;
         ShowInLibrary = game.ShowInLibrary;
         Singleplayer = game.Singleplayer;
@@ -162,7 +162,7 @@ public partial class GameItemViewModel : ViewModelBase
         Description = game.Description ?? string.Empty;
         SortTitle = game.SortTitle ?? game.Title ?? string.Empty;
         ReleasedOn = game.ReleasedOn ?? DateTime.MinValue;
-        AddedOn = game.CreatedOn;
+        UpdatedOn = game.UpdatedOn;
         Type = game.Type;
         ShowInLibrary = game.ShowInLibrary;
         Singleplayer = game.Singleplayer;

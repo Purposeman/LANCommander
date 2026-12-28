@@ -115,6 +115,7 @@ public class GameImporter(
             existing.Type = importItemInfo.Record.Type;
             existing.OptionSchema = importItemInfo.Record.OptionSchema;
             existing.CreatedOn = importItemInfo.Record.CreatedOn;
+            existing.UpdatedOn = importItemInfo.Record.UpdatedOn;
             existing.ImportedOn = DateTime.UtcNow;
             existing.LatestVersion = importItemInfo.Record.Version;
             existing.LatestVersionId = importItemInfo.Record.VersionId;

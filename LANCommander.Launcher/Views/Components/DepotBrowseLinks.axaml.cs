@@ -5,7 +5,7 @@ namespace LANCommander.Launcher.Views.Components;
 
 /// <summary>
 /// The Depot rail's BROWSE rows, shared by the Depot home and the browse page. Bind the DataContext to
-/// the DepotViewModel; <see cref="Selected"/> ("All", "NewlyAdded", "PlayTogether", "Backlog" or null)
+/// the DepotViewModel; <see cref="Selected"/> ("All", "RecentlyUpdated", "PlayTogether", "Backlog" or null)
 /// highlights the row for the view being shown.
 /// </summary>
 public partial class DepotBrowseLinks : UserControl

@@ -20,14 +20,17 @@ namespace LANCommander.Launcher.Services
         public event OnItemsFilteredHandler OnItemsFiltered;
 
         private DepotClient _depotClient;
+        private GameClient _gameClient;
         private CollectionAccessService _collectionAccessService;
 
         public DepotService(
             DepotClient depotClient,
+            GameClient gameClient,
             CollectionAccessService collectionAccessService,
             ILogger<DepotService> logger) : base(logger)
         {
             _depotClient = depotClient;
+            _gameClient = gameClient;
             _collectionAccessService = collectionAccessService;
             Filter.OnChanged += Filter_OnChanged;
         }
@@ -75,6 +78,45 @@ namespace LANCommander.Launcher.Services
                         .ToList();
         }
 
+        /// <summary>
+        /// The depot leaves out when a game was last updated, so it's read from the server's game list.
+        /// CreatedOn can't stand in for it: importing a package over a game replaces its CreatedOn with
+        /// the package's, which is empty for packages that don't carry one.
+        /// </summary>
+        private async Task AddUpdatedOnAsync(SDK.Models.DepotResults results)
+        {
+            if (results?.Games == null || results.Games.All(g => g.UpdatedOn != default))
+                return;
+
+            IEnumerable<SDK.Models.Game>? games = null;
+
+            try
+            {
+                games = await _gameClient.GetAsync();
+            }
+            catch (Exception ex)
+            {
+                Logger?.LogWarning(ex, "Could not get when the depot's games were last updated, using when they were added");
+            }
+
+            SetUpdatedOn(results, games);
+        }
+
+        internal static void SetUpdatedOn(SDK.Models.DepotResults results, IEnumerable<SDK.Models.Game>? games)
+        {
+            var updatedOn = (games ?? [])
+                .GroupBy(g => g.Id)
+                .ToDictionary(g => g.Key, g => g.First().UpdatedOn);
+
+            foreach (var game in results.Games.Where(g => g.UpdatedOn == default))
+            {
+                var updated = updatedOn.GetValueOrDefault(game.Id);
+
+                // A game that never changed after it was added may have no update date of its own
+                game.UpdatedOn = updated > game.CreatedOn ? updated : game.CreatedOn;
+            }
+        }
+
         public int GetItemCount()
         {
             return Items.Count;
@@ -87,6 +129,8 @@ namespace LANCommander.Launcher.Services
             using (var op = Logger.BeginDebugOperation("Loading depot items from host"))
             {
                 var results = await _depotClient.GetAsync();
+
+                await AddUpdatedOnAsync(results);
 
                 HideCollections(results, await _collectionAccessService.GetVisibleCollectionNamesAsync());
 

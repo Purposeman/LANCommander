@@ -108,6 +108,8 @@ namespace LANCommander.Launcher.Services
             // Make the local library membership match the remote library exactly
             await ReconcileLibraryMembershipAsync(remoteLibrary.Select(g => g.Id).ToList());
 
+            await gameService.StoreUpdatedOnAsync(remoteLibrary);
+
             // Sync play sessions for all library games
             await SyncPlaySessionsAsync(remoteLibrary.Select(g => g.Id));
         }

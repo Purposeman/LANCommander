@@ -17,6 +17,10 @@ namespace LANCommander.SDK.Models
         public string Description { get; set; }
         public bool Singleplayer { get; set; }
         public DateTime CreatedOn { get; set; }
+
+        /// <summary>When the game last changed on the server. Servers up to 2.2.1 leave it out of the depot.</summary>
+        public DateTime UpdatedOn { get; set; }
+
         public DateTime ReleasedOn { get; set; }
         public bool InLibrary { get; set; }
         public GameType Type { get; set; }

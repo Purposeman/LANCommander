@@ -22,7 +22,7 @@
     </UserControl.Styles>
 
     <!-- The Depot's starting views. DataContext is the DepotViewModel (it holds the counts and raises the
-         navigation); Selected names the row to light: All, NewlyAdded, PlayTogether or Backlog. -->
+         navigation); Selected names the row to light: All, RecentlyUpdated, PlayTogether or Backlog. -->
     <StackPanel Spacing="2" Margin="8,0">
         <TextBlock Classes="Kicker" Text="BROWSE" Margin="8,0,8,6" />
 
@@ -35,9 +35,9 @@
             </DockPanel>
         </Button>
         <Button Classes="RailNav RailBrowse"
-                Classes.active="{Binding Selected, ElementName=Root, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=NewlyAdded}"
-                Command="{Binding BrowseNewlyAddedCommand}">
-            <TextBlock Text="Newly added" VerticalAlignment="Center" />
+                Classes.active="{Binding Selected, ElementName=Root, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=RecentlyUpdated}"
+                Command="{Binding BrowseRecentlyUpdatedCommand}">
+            <TextBlock Text="Recently updated" VerticalAlignment="Center" />
         </Button>
         <Button Classes="RailNav RailBrowse"
                 Classes.active="{Binding Selected, ElementName=Root, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=PlayTogether}"

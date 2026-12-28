@@ -25,6 +25,11 @@ namespace LANCommander.Launcher.Data.Interceptors
                     if (entry.State == EntityState.Added)
                         entry.Entity.CreatedOn = DateTime.UtcNow;
 
+                    // A game keeps the server's date, which the library sorts by; installing it or
+                    // changing its options here isn't an update of the game
+                    if (entry.Entity is Game && entry.Entity.UpdatedOn != default)
+                        continue;
+
                     if (entry.State == EntityState.Added || entry.State == EntityState.Modified)
                         entry.Entity.UpdatedOn = DateTime.UtcNow;
                 }

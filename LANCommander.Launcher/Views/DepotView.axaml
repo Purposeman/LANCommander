@@ -186,17 +186,17 @@
                 </StackPanel>
             </Grid>
 
-            <!-- ══ NEWLY ADDED ════════════════════════════════════════════════════
-                 The latest games added to the server, newest first.
+            <!-- ══ RECENTLY UPDATED ════════════════════════════════════════════════════
+                 The games last added or changed on the server, newest first.
             ═══════════════════════════════════════════════════════════════════════ -->
-            <CarouselControl Title="Newly Added"
-                             ItemsSource="{Binding NewlyAdded}"
+            <CarouselControl Title="Recently Updated"
+                             ItemsSource="{Binding RecentlyUpdated}"
                              ItemWidth="160"
                              VisibleItems="6"
                              Gap="16"
                              ItemOverflow="14"
-                             SeeAllCommand="{Binding BrowseNewlyAddedCommand}"
-                             IsVisible="{Binding HasNewlyAdded}">
+                             SeeAllCommand="{Binding BrowseRecentlyUpdatedCommand}"
+                             IsVisible="{Binding HasRecentlyUpdated}">
                 <CarouselControl.ItemTemplate>
                     <DataTemplate x:DataType="vmComponents:GameItemViewModel">
                         <components:CoverButton Width="160" Height="240"

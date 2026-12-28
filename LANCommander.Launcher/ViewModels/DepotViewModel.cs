@@ -37,7 +37,7 @@ public partial class DepotViewModel : ViewModelBase
     // ── Section visibility ────────────────────────────────────────────────────
 
     [ObservableProperty] private bool _hasPopularGames;
-    [ObservableProperty] private bool _hasNewlyAdded;
+    [ObservableProperty] private bool _hasRecentlyUpdated;
     [ObservableProperty] private bool _hasMultiplayerGames;
     [ObservableProperty] private bool _hasBacklogGames;
     [ObservableProperty] private bool _hasBrowseData;
@@ -80,10 +80,10 @@ public partial class DepotViewModel : ViewModelBase
     // ── Carousels ─────────────────────────────────────────────────────────────
 
     public ObservableCollection<GameItemViewModel> PopularGames    { get; } = new();
-    /// <summary>How many of the latest added games Newly Added shows, on the home page and in its browse view</summary>
-    public const int NewlyAddedLimit = 30;
+    /// <summary>How many games Recently Updated shows, on the home page and in its browse view</summary>
+    public const int RecentlyUpdatedLimit = 30;
 
-    public ObservableCollection<GameItemViewModel> NewlyAdded       { get; } = new();
+    public ObservableCollection<GameItemViewModel> RecentlyUpdated       { get; } = new();
     public ObservableCollection<GameItemViewModel> MultiplayerGames { get; } = new();
     public ObservableCollection<GameItemViewModel> BacklogGames    { get; } = new();
 
@@ -137,7 +137,7 @@ public partial class DepotViewModel : ViewModelBase
         HasError  = false;
 
         PopularGames.Clear();
-        NewlyAdded.Clear();
+        RecentlyUpdated.Clear();
         MultiplayerGames.Clear();
         BacklogGames.Clear();
         BrowseTags.Clear();
@@ -201,10 +201,10 @@ public partial class DepotViewModel : ViewModelBase
             foreach (var vm in popularFull.Where(v => v != null))
                 PopularGames.Add(vm!);
 
-            // ── Newly Added: the latest games added to the server, by CreatedOn desc ──────────
+            // ── Recently Updated: the games last updated on the server, by UpdatedOn desc ─────
 
-            foreach (var game in allGames.OrderByDescending(g => g.CreatedOn).Take(NewlyAddedLimit))
-                NewlyAdded.Add(new GameItemViewModel(game, coverCache.GetValueOrDefault(game.Id), coverMimeCache.GetValueOrDefault(game.Id), librarySet.Contains(game.Id)));
+            foreach (var game in allGames.OrderByDescending(g => g.UpdatedOn).Take(RecentlyUpdatedLimit))
+                RecentlyUpdated.Add(new GameItemViewModel(game, coverCache.GetValueOrDefault(game.Id), coverMimeCache.GetValueOrDefault(game.Id), librarySet.Contains(game.Id)));
 
             // ── Multiplayer: games with any multiplayer mode ──────────────────────────────────
 
@@ -297,21 +297,21 @@ public partial class DepotViewModel : ViewModelBase
 
             // Update visibility flags
             HasPopularGames     = PopularGames.Count > 0;
-            HasNewlyAdded       = NewlyAdded.Count > 0;
+            HasRecentlyUpdated       = RecentlyUpdated.Count > 0;
             HasMultiplayerGames = MultiplayerGames.Count > 0;
             HasBacklogGames     = BacklogGames.Count > 0;
             HasBrowseGenres     = GenreChips.Count > 0;
             HasBrowseTags       = BrowseTags.Count > 0;
             HasBrowseCollections = BrowseCollections.Count > 0;
             HasBrowseData       = HasBrowseGenres || HasBrowseTags || HasBrowseCollections;
-            HasContent          = HasPopularGames || HasNewlyAdded || HasMultiplayerGames || HasBacklogGames || HasBrowseData;
+            HasContent          = HasPopularGames || HasRecentlyUpdated || HasMultiplayerGames || HasBacklogGames || HasBrowseData;
 
             OnPropertyChanged(nameof(VisibleGenreChips));
             OnPropertyChanged(nameof(HasMoreGenres));
 
             _logger.LogInformation(
                 "Depot home loaded — popular:{P} new:{N} mp:{M} backlog:{B}",
-                PopularGames.Count, NewlyAdded.Count, MultiplayerGames.Count, BacklogGames.Count);
+                PopularGames.Count, RecentlyUpdated.Count, MultiplayerGames.Count, BacklogGames.Count);
         }
         catch (Exception ex)
         {
@@ -434,7 +434,7 @@ public partial class DepotViewModel : ViewModelBase
 
     // The rail's starting views, and the matching carousels' "See all"
     [RelayCommand]
-    private void BrowseNewlyAdded() => BrowsePresetRequested?.Invoke(this, DepotBrowsePreset.NewlyAdded);
+    private void BrowseRecentlyUpdated() => BrowsePresetRequested?.Invoke(this, DepotBrowsePreset.RecentlyUpdated);
 
     [RelayCommand]
     private void BrowsePlayTogether() => BrowsePresetRequested?.Invoke(this, DepotBrowsePreset.PlayTogether);

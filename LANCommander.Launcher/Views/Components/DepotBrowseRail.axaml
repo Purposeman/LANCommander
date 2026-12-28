@@ -126,7 +126,7 @@
                             <ComboBox.Items>
                                 <enums:SortBy>Title</enums:SortBy>
                                 <enums:SortBy>DateReleased</enums:SortBy>
-                                <enums:SortBy>DateAdded</enums:SortBy>
+                                <enums:SortBy>DateUpdated</enums:SortBy>
                             </ComboBox.Items>
                             <ComboBox.ItemTemplate>
                                 <DataTemplate x:DataType="enums:SortBy">

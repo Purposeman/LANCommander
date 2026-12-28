@@ -129,6 +129,12 @@ namespace LANCommander.Launcher.Models
                         SelectedOptions.SortDirection);
                     break;
 
+                case SortBy.DateUpdated:
+                    items = items.OrderBy(i =>
+                        (i.DataItem as Game)?.UpdatedOn ?? DateTime.MinValue,
+                        SelectedOptions.SortDirection);
+                    break;
+
                 case SortBy.DateReleased:
                     items = items.OrderBy(i =>
                         (i.DataItem as Game)?.ReleasedOn ?? DateTime.MinValue,
