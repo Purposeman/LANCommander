@@ -18,7 +18,7 @@ namespace LANCommander.Launcher.ViewModels;
 public enum LockedFilterKind { None, Genre, Tag, Collection }
 
 /// <summary>Starting views offered by the Depot rail's BROWSE section.</summary>
-public enum DepotBrowsePreset { None, NewReleases, PlayTogether, Backlog }
+public enum DepotBrowsePreset { None, NewlyAdded, PlayTogether, Backlog }
 
 public partial class DepotBrowseViewModel : GamesCollectionViewModel
 {
@@ -64,7 +64,7 @@ public partial class DepotBrowseViewModel : GamesCollectionViewModel
     public override string ViewTitle => BrowseTitle;
 
     /// <summary>
-    /// Which of the rail's BROWSE rows this view came from ("All", "NewReleases", "PlayTogether",
+    /// Which of the rail's BROWSE rows this view came from ("All", "NewlyAdded", "PlayTogether",
     /// "Backlog"), or null for a genre, tag, collection or search, which have no row.
     /// </summary>
     [ObservableProperty]
@@ -96,6 +96,14 @@ public partial class DepotBrowseViewModel : GamesCollectionViewModel
         // Play together narrows the pool itself: the multiplayer filter only picks one mode at a time.
         if (preset == DepotBrowsePreset.PlayTogether)
             allGames = allGames.Where(g => g.HasLocalMultiplayer || g.HasLanMultiplayer || g.HasOnlineMultiplayer);
+
+        // Newly added is only the latest games added to the server
+        if (preset == DepotBrowsePreset.NewlyAdded)
+            allGames = allGames
+                .Where(g => g.ShowInLibrary)
+                .OrderByDescending(g => g.AddedOn)
+                .Take(DepotViewModel.NewlyAddedLimit)
+                .ToList();
 
         _allGames.Clear();
         _allGames.AddRange(allGames);
@@ -156,8 +164,8 @@ public partial class DepotBrowseViewModel : GamesCollectionViewModel
 
         switch (preset)
         {
-            case DepotBrowsePreset.NewReleases:
-                SelectedSortBy = SortBy.DateReleased;
+            case DepotBrowsePreset.NewlyAdded:
+                SelectedSortBy = SortBy.DateAdded;
                 SortAscending  = false;
                 break;
             case DepotBrowsePreset.Backlog:
@@ -178,7 +186,7 @@ public partial class DepotBrowseViewModel : GamesCollectionViewModel
             : !string.IsNullOrEmpty(preFilterSearch)            ? $"Search: {preFilterSearch}"
             : preset switch
             {
-                DepotBrowsePreset.NewReleases  => "New Releases",
+                DepotBrowsePreset.NewlyAdded   => "Newly Added",
                 DepotBrowsePreset.PlayTogether => "Play Together",
                 DepotBrowsePreset.Backlog      => "Your Backlog",
                 _                              => "All Games",
@@ -206,15 +214,15 @@ public partial class DepotBrowseViewModel : GamesCollectionViewModel
 
     /// <summary>
     /// Clear also removes the genre/tag/collection the view was opened with. The base reset already
-    /// undoes search, sort (New Releases) and in-library (Backlog), so the view becomes All Games,
-    /// except Play Together, whose game pool was narrowed in Initialize and stays narrowed.
+    /// undoes search, sort and in-library (Backlog), so the view becomes All Games, except Play
+    /// Together and Newly Added, whose game pools were narrowed in Initialize and stay narrowed.
     /// </summary>
     protected override void OnFiltersCleared()
     {
         LockedFilterKind  = LockedFilterKind.None;
         LockedFilterValue = string.Empty;
 
-        if (_initialFilter.Preset == DepotBrowsePreset.PlayTogether)
+        if (_initialFilter.Preset is DepotBrowsePreset.PlayTogether or DepotBrowsePreset.NewlyAdded)
             return;
 
         _initialFilter = default;

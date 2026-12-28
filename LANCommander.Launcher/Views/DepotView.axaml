@@ -186,17 +186,17 @@
                 </StackPanel>
             </Grid>
 
-            <!-- ══ NEW RELEASES ═══════════════════════════════════════════════════
-                 Games sorted by release date, newest first.
+            <!-- ══ NEWLY ADDED ════════════════════════════════════════════════════
+                 The latest games added to the server, newest first.
             ═══════════════════════════════════════════════════════════════════════ -->
-            <CarouselControl Title="New Releases"
-                             ItemsSource="{Binding NewReleases}"
+            <CarouselControl Title="Newly Added"
+                             ItemsSource="{Binding NewlyAdded}"
                              ItemWidth="160"
                              VisibleItems="6"
                              Gap="16"
                              ItemOverflow="14"
-                             SeeAllCommand="{Binding BrowseNewReleasesCommand}"
-                             IsVisible="{Binding HasNewReleases}">
+                             SeeAllCommand="{Binding BrowseNewlyAddedCommand}"
+                             IsVisible="{Binding HasNewlyAdded}">
                 <CarouselControl.ItemTemplate>
                     <DataTemplate x:DataType="vmComponents:GameItemViewModel">
                         <components:CoverButton Width="160" Height="240"

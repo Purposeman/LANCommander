@@ -129,7 +129,7 @@ public static class DepotFixtures
             depot.PopularGames.Add(game.ToItem());
 
         foreach (var game in games.OrderByDescending(g => g.ReleasedOn))
-            depot.NewReleases.Add(game.ToItem());
+            depot.NewlyAdded.Add(game.ToItem());
 
         var collections = games
             .SelectMany(g => g.Collections.Split(", ", StringSplitOptions.RemoveEmptyEntries), (game, collection) => (game, collection))
@@ -156,7 +156,7 @@ public static class DepotFixtures
             depot.GenreChips.Add(new DepotGenreChip(genre.Key, genre.Count()));
 
         depot.HasPopularGames = depot.PopularGames.Count > 0;
-        depot.HasNewReleases = depot.NewReleases.Count > 0;
+        depot.HasNewlyAdded = depot.NewlyAdded.Count > 0;
         depot.HasBrowseCollections = depot.BrowseCollections.Count > 0;
         depot.HasBacklogGames = depot.BacklogGames.Count > 0;
         depot.HasMultiplayerGames = depot.MultiplayerGames.Count > 0;

@@ -299,6 +299,9 @@ public abstract partial class GamesCollectionViewModel : ViewModelBase
             SortBy.DateReleased => SortAscending
                 ? filtered.OrderBy(g => g.ReleasedOn)
                 : filtered.OrderByDescending(g => g.ReleasedOn),
+            SortBy.DateAdded => SortAscending
+                ? filtered.OrderBy(g => g.AddedOn)
+                : filtered.OrderByDescending(g => g.AddedOn),
             _ => filtered
         };
 

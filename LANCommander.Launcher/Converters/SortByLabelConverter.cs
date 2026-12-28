@@ -1,0 +1,26 @@
+using System;
+using System.Globalization;
+using Avalonia.Data.Converters;
+using LANCommander.Launcher.Settings.Enums;
+
+namespace LANCommander.Launcher.Converters;
+
+/// <summary>Gives a sort option the short name the Sort lists show: Title, Released, Added …</summary>
+public class SortByLabelConverter : IValueConverter
+{
+    public static readonly SortByLabelConverter Instance = new();
+
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => value switch
+        {
+            SortBy.Title          => "Title",
+            SortBy.DateReleased   => "Released",
+            SortBy.DateAdded      => "Added",
+            SortBy.RecentActivity => "Recent activity",
+            SortBy.MostPlayed     => "Most played",
+            _                     => value?.ToString()
+        };
+
+    public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}
