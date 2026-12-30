@@ -19,6 +19,7 @@ namespace LANCommander.Launcher.ViewModels;
 public partial class LibraryViewModel : GamesCollectionViewModel
 {
     private readonly IServiceProvider _serviceProvider;
+    protected override IServiceProvider? SortServices => _serviceProvider;
     private readonly ILogger<LibraryViewModel> _logger;
 
     public override string ViewTitle => ShowInstalledOnly ? "Installed" : "My Library";

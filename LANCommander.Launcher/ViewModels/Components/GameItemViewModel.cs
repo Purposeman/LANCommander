@@ -30,6 +30,15 @@ public partial class GameItemViewModel : ViewModelBase
     [ObservableProperty]
     private DateTime _updatedOn;
 
+    // Looked up only once a view is sorted by them, see GamesCollectionViewModel.LoadSortDataAsync
+
+    /// <summary>Size of the game's latest archive in bytes, null while it isn't known</summary>
+    public long? ArchiveSize { get; set; }
+    public DateTime? LastPlayedOn { get; set; }
+    public TimeSpan PlayTime { get; set; }
+    public bool HasSizeData { get; set; }
+    public bool HasPlayData { get; set; }
+
     [ObservableProperty]
     private bool _singleplayer;
 

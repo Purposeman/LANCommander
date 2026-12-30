@@ -36,7 +36,9 @@ public static class LinuxMenuEntry
 
             var dataHome = ProtocolHandlerRegistration.GetLinuxDataHome();
 
-            WriteIcon(Path.Combine(dataHome, "icons", "hicolor", "256x256", "apps", $"{IconName}.png"));
+            var icon = Path.Combine(dataHome, "icons", "hicolor", "256x256", "apps", $"{IconName}.png");
+
+            WriteIcon(icon);
 
             // The data folder depends on where the launcher is started from, which a menu doesn't keep
             var arguments = new[]
@@ -53,7 +55,7 @@ public static class LinuxMenuEntry
 
             var applications = Path.Combine(dataHome, "applications");
             var path = Path.Combine(applications, DesktopFileName);
-            var entry = BuildDesktopEntry(exec);
+            var entry = BuildDesktopEntry(exec, icon);
 
             // Rewriting an unchanged entry would only make the desktop rescan its applications
             if (File.Exists(path) && File.ReadAllText(path) == entry)
@@ -72,13 +74,17 @@ public static class LinuxMenuEntry
         }
     }
 
-    internal static string BuildDesktopEntry(string exec) =>
+    /// <summary>
+    /// The icon is given by its full path: on a new system its folder doesn't exist until now, and a
+    /// running desktop doesn't look an icon up by name in a folder that came after it started.
+    /// </summary>
+    internal static string BuildDesktopEntry(string exec, string icon) =>
         "[Desktop Entry]\n" +
         "Type=Application\n" +
         "Name=LANCommander\n" +
         "Comment=Play the games on your LANCommander server\n" +
         $"Exec={exec}\n" +
-        $"Icon={IconName}\n" +
+        $"Icon={icon}\n" +
         "Terminal=false\n" +
         "Categories=Game;\n";
 

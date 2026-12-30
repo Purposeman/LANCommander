@@ -14,6 +14,7 @@ namespace LANCommander.Launcher.Settings.Enums
         [Display(Name = "Most Played")]
         MostPlayed,
         [Display(Name = "Date Updated")]
-        DateUpdated
+        DateUpdated,
+        Size
     }
 }

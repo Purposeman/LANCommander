@@ -19,6 +19,7 @@ namespace LANCommander.Launcher.ViewModels;
 public partial class GamesListViewModel : GamesCollectionViewModel
 {
     private readonly IServiceProvider _serviceProvider;
+    protected override IServiceProvider? SortServices => _serviceProvider;
     private readonly ILogger<GamesListViewModel> _logger;
 
     private IEnumerable<ListItem>? _depotItems;

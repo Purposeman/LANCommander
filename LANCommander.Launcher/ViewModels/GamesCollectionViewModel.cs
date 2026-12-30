@@ -11,6 +11,10 @@ using LANCommander.Launcher.Settings.Enums;
 using LANCommander.SDK.Models;
 using LANCommander.SDK.Enums;
 using LANCommander.SDK.Extensions;
+using LANCommander.Launcher.Services;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace LANCommander.Launcher.ViewModels;
 
@@ -302,6 +306,10 @@ public abstract partial class GamesCollectionViewModel : ViewModelBase
             SortBy.DateUpdated => SortAscending
                 ? filtered.OrderBy(g => g.UpdatedOn)
                 : filtered.OrderByDescending(g => g.UpdatedOn),
+            // Games without the value come last either way
+            SortBy.Size => OrderByKnown(filtered, g => g.ArchiveSize),
+            SortBy.RecentActivity => OrderByKnown(filtered, g => g.LastPlayedOn?.Ticks),
+            SortBy.MostPlayed => OrderByKnown(filtered, g => g.PlayTime > TimeSpan.Zero ? g.PlayTime.Ticks : null),
             _ => filtered
         };
 
@@ -318,6 +326,108 @@ public abstract partial class GamesCollectionViewModel : ViewModelBase
 
         var suffix = IsOfflineMode ? " (offline)" : string.Empty;
         StatusMessage = $"{Games.Count} of {_allGames.Count} games{suffix}";
+
+        if (SelectedSortBy is SortBy.Size or SortBy.RecentActivity or SortBy.MostPlayed)
+            _ = LoadSortDataAsync();
+    }
+
+    private IEnumerable<GameItemViewModel> OrderByKnown(IEnumerable<GameItemViewModel> games, Func<GameItemViewModel, long?> key)
+    {
+        var byTitle = games
+            .OrderByTitle(g => string.IsNullOrWhiteSpace(g.SortTitle) ? g.Title : g.SortTitle)
+            .OrderBy(g => key(g) == null);
+
+        return SortAscending ? byTitle.ThenBy(key) : byTitle.ThenByDescending(key);
+    }
+
+    /// <summary>Where the sizes and play sessions to sort by come from</summary>
+    protected virtual IServiceProvider? SortServices => null;
+
+    /// <summary>
+    /// Fills in what the games are sorted by when it isn't part of the games themselves, then sorts again.
+    /// Each game is only looked up once, so games loaded later are picked up the next time filters run.
+    /// </summary>
+    private async Task LoadSortDataAsync()
+    {
+        if (SortServices is not { } services)
+            return;
+
+        try
+        {
+            if (SelectedSortBy == SortBy.Size)
+            {
+                var games = _allGames.Where(g => !g.HasSizeData).ToList();
+
+                if (games.Count == 0)
+                    return;
+
+                var sizeService = services.GetRequiredService<GameSizeService>();
+
+                foreach (var game in games)
+                {
+                    game.HasSizeData = true;
+                    game.ArchiveSize = sizeService.GetSize(game.Id);
+                }
+
+                ApplyFilters();
+
+                if (IsOfflineMode)
+                    return;
+
+                StatusMessage = "Getting sizes...";
+
+                await Task.Run(() => sizeService.RefreshAsync(games.Select(g => g.Id)));
+
+                foreach (var game in games)
+                    game.ArchiveSize = sizeService.GetSize(game.Id);
+
+                ApplyFilters();
+            }
+            else if (SelectedSortBy is SortBy.RecentActivity or SortBy.MostPlayed)
+            {
+                var games = _allGames.Where(g => !g.HasPlayData).ToList();
+
+                if (games.Count == 0)
+                    return;
+
+                foreach (var game in games)
+                    game.HasPlayData = true;
+
+                var played = await Task.Run(async () =>
+                {
+                    using var scope = services.CreateScope();
+                    var userId = scope.ServiceProvider.GetRequiredService<AuthenticationService>().GetUserId();
+
+                    var sessions = await scope.ServiceProvider.GetRequiredService<DbContext>()
+                        .Set<Data.Models.PlaySession>()
+                        .AsNoTracking()
+                        .Where(ps => ps.GameId != null && ps.Start != null && ps.End != null && ps.UserId == userId)
+                        .Select(ps => new { GameId = ps.GameId!.Value, Start = ps.Start!.Value, End = ps.End!.Value })
+                        .ToListAsync();
+
+                    return sessions
+                        .GroupBy(ps => ps.GameId)
+                        .ToDictionary(
+                            g => g.Key,
+                            g => (LastPlayedOn: g.Max(ps => ps.End), Ticks: g.Sum(ps => Math.Max(0, (ps.End - ps.Start).Ticks))));
+                });
+
+                foreach (var game in games)
+                {
+                    if (!played.TryGetValue(game.Id, out var stats))
+                        continue;
+
+                    game.LastPlayedOn = stats.LastPlayedOn;
+                    game.PlayTime = TimeSpan.FromTicks(stats.Ticks);
+                }
+
+                ApplyFilters();
+            }
+        }
+        catch (Exception ex)
+        {
+            services.GetRequiredService<ILogger<GamesCollectionViewModel>>().LogWarning(ex, "Could not get what to sort the games by");
+        }
     }
 
     private void RebuildGroups(List<GameItemViewModel> items)
@@ -390,7 +500,13 @@ public abstract partial class GamesCollectionViewModel : ViewModelBase
             TaskScheduler.FromCurrentSynchronizationContext());
     }
 
-    partial void OnSelectedSortByChanged(SortBy value)          => ApplyFilters();
+    partial void OnSelectedSortByChanged(SortBy value)
+    {
+        // Titles start at A, everything else with the newest, largest or most played
+        SortAscending = value == SortBy.Title;
+        ApplyFilters();
+    }
+
     partial void OnSortAscendingChanged(bool value)              => ApplyFilters();
     partial void OnShowInLibraryOnlyChanged(bool value)          => ApplyFilters();
     partial void OnSelectedGenreChanged(Genre? value)            => ApplyFilters();

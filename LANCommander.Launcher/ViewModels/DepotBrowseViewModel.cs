@@ -23,6 +23,7 @@ public enum DepotBrowsePreset { None, RecentlyUpdated, PlayTogether, Backlog }
 public partial class DepotBrowseViewModel : GamesCollectionViewModel
 {
     private readonly IServiceProvider _serviceProvider;
+    protected override IServiceProvider? SortServices => _serviceProvider;
     private readonly ILogger<DepotBrowseViewModel> _logger;
     private readonly INavigationService _navigationService;
 

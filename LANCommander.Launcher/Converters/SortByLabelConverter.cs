@@ -17,8 +17,9 @@ public class SortByLabelConverter : IValueConverter
             SortBy.DateReleased   => "Released",
             SortBy.DateAdded      => "Added",
             SortBy.DateUpdated    => "Updated",
-            SortBy.RecentActivity => "Recent activity",
+            SortBy.RecentActivity => "Last played",
             SortBy.MostPlayed     => "Most played",
+            SortBy.Size           => "Size",
             _                     => value?.ToString()
         };
 

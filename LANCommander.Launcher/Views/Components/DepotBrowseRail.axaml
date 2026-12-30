@@ -127,6 +127,9 @@
                                 <enums:SortBy>Title</enums:SortBy>
                                 <enums:SortBy>DateReleased</enums:SortBy>
                                 <enums:SortBy>DateUpdated</enums:SortBy>
+                                <enums:SortBy>Size</enums:SortBy>
+                                <enums:SortBy>RecentActivity</enums:SortBy>
+                                <enums:SortBy>MostPlayed</enums:SortBy>
                             </ComboBox.Items>
                             <ComboBox.ItemTemplate>
                                 <DataTemplate x:DataType="enums:SortBy">
