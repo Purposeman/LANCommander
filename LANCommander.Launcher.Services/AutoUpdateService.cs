@@ -63,7 +63,7 @@ namespace LANCommander.Launcher.Services
 
             Logger?.LogInformation("Automatically queuing update for {GameTitle} ({GameId})", game.Title, game.Id);
 
-            await installService.Add(game, game.InstallDirectory);
+            await installService.Add(game, game.InstallDirectory, waitForInstall: false);
         }
     }
 }

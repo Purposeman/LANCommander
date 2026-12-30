@@ -998,7 +998,7 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
 
             _logger.LogInformation("Adding game {GameId} ({Title}) to update queue", GameId, Title);
 
-            await installService.Add(localGame, localGame.InstallDirectory);
+            await installService.Add(localGame, localGame.InstallDirectory, waitForInstall: false);
 
             StatusMessage = "Added to download queue";
             InstallRequested?.Invoke(this, EventArgs.Empty);
@@ -1399,7 +1399,8 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
                 localGame,
                 optionsVm.SelectedInstallDirectory,
                 optionsVm.SelectedAddons.Length > 0 ? optionsVm.SelectedAddons : null,
-                optionsVm.SelectedTools.Length > 0 ? optionsVm.SelectedTools : null);
+                optionsVm.SelectedTools.Length > 0 ? optionsVm.SelectedTools : null,
+                waitForInstall: false);
 
             // Settle the button now rather than on the queue's posted notification, so it doesn't flash "Install"
             UpdateQueueState();
@@ -1527,7 +1528,8 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
                         localGame,
                         modifyVm.SelectedInstallDirectory,
                         modifyVm.SelectedAddons.Length > 0 ? modifyVm.SelectedAddons : null,
-                        modifyVm.SelectedTools.Length > 0 ? modifyVm.SelectedTools : null);
+                        modifyVm.SelectedTools.Length > 0 ? modifyVm.SelectedTools : null,
+                        waitForInstall: false);
 
                     StatusMessage = "Added to download queue";
                     InstallRequested?.Invoke(this, EventArgs.Empty);
@@ -1611,7 +1613,7 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
                             {
                                 _logger.LogInformation("Queuing switch of game {GameId} ({Title}) to version {Version}", GameId, Title, chosen.Version.Version);
 
-                                await installService.AddVersionSwitchAsync(localGame, chosen.Version);
+                                await installService.AddVersionSwitchAsync(localGame, chosen.Version, waitForInstall: false);
 
                                 StatusMessage = "Added to download queue";
                                 InstallRequested?.Invoke(this, EventArgs.Empty);

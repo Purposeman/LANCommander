@@ -142,7 +142,7 @@ public partial class DownloadQueueViewModel : ViewModelBase
     {
         Dispatcher.UIThread.Post(() =>
         {
-            var item = QueueItems.FirstOrDefault(i => i.Id == taskProgress.QueueItemId);
+            var item = FindReportedItem(taskProgress.QueueItemId);
             
             if (item == null)
                 return;
@@ -169,6 +169,10 @@ public partial class DownloadQueueViewModel : ViewModelBase
         return Task.CompletedTask;
     }
 
+    // Several games can queue the same redistributable; progress is for the one being installed
+    private InstallQueueItemViewModel? FindReportedItem(Guid id)
+        => QueueItems.FirstOrDefault(i => i.Id == id && i.IsActive) ?? QueueItems.FirstOrDefault(i => i.Id == id);
+
     private Task OnProgress(InstallProgress liveProgress)
     {
         // The SDK clients reuse one InstallProgress instance and keep mutating it on the install
@@ -179,7 +183,7 @@ public partial class DownloadQueueViewModel : ViewModelBase
         Dispatcher.UIThread.Post(() =>
         {
             var entityId = progress.Game?.Id ?? progress.Tool?.Id ?? progress.Redistributable?.Id;
-            var item = entityId == null ? null : QueueItems.FirstOrDefault(i => i.Id == entityId);
+            var item = entityId == null ? null : FindReportedItem(entityId.Value);
 
             // Progress can arrive out-of-band when nothing is queued (e.g. a game-launch
             // sub-operation). Treat the event as a real install only if it maps to a queue
@@ -364,14 +368,14 @@ public partial class DownloadQueueViewModel : ViewModelBase
         if (_installService == null || _fixtureActive)
             return;
 
-        var sourceIds = _installService.Queue.Select(i => i.Id).ToHashSet();
-        var seenIds = new HashSet<Guid>();
+        var sourceIds = _installService.Queue.Select(i => (i.Id, i.DependsOnId)).ToHashSet();
+        var seenIds = new HashSet<(Guid, Guid?)>();
         var added = new List<InstallQueueItemViewModel>();
 
         // Remove items no longer in the service queue, and any duplicate VMs for the same item
         for (int i = 0; i < QueueItems.Count; )
         {
-            if (!sourceIds.Contains(QueueItems[i].Id) || !seenIds.Add(QueueItems[i].Id))
+            if (!sourceIds.Contains(QueueItems[i].Key) || !seenIds.Add(QueueItems[i].Key))
                 QueueItems.RemoveAt(i);
             else
                 i++;
@@ -382,7 +386,7 @@ public partial class DownloadQueueViewModel : ViewModelBase
         for (int i = 0; i < _installService.Queue.Count; i++)
         {
             var source = _installService.Queue[i];
-            var existing = QueueItems.FirstOrDefault(vm => vm.Id == source.Id);
+            var existing = QueueItems.FirstOrDefault(vm => vm.Key == (source.Id, source.DependsOnId));
 
             if (existing != null)
             {
@@ -428,14 +432,14 @@ public partial class DownloadQueueViewModel : ViewModelBase
         ActiveCount = QueueItems.Count(i => i.IsActive || i.Status == InstallStatus.Queued);
         HasPendingItems = ActiveCount > 0;
 
-        var previousItemId = CurrentItem?.Id;
+        var previousItemKey = CurrentItem?.Key;
 
         CurrentItem = QueueItems.FirstOrDefault(i => i.IsActive);
 
         // Don't let the last download's figures linger into the next one. Back-to-back items
         // usually never pass through "no active download" between refreshes, so also reset when
         // the active item changes; the new item's own progress events fill these in again.
-        if (!HasActiveDownload || CurrentItem?.Id != previousItemId)
+        if (!HasActiveDownload || CurrentItem?.Key != previousItemKey)
         {
             if (HasActiveDownload)
                 _taskbarProgressService.ClearProgress();
@@ -559,7 +563,7 @@ public partial class DownloadQueueViewModel : ViewModelBase
         if (item == null || _installService == null) return;
         
         _logger.LogInformation("Canceling install for {Title}", item.Title);
-        await _installService.CancelInstallAsync(item.Id);
+        await _installService.CancelInstallAsync(item.Id, item.DependsOnId);
     }
 
     [RelayCommand]
@@ -567,7 +571,7 @@ public partial class DownloadQueueViewModel : ViewModelBase
     {
         if (_installService == null) return;
         foreach (var item in QueueItems.Where(i => i.IsCompleted || i.IsFailed).ToList())
-            _installService.Remove(item.Id);
+            _installService.Remove(item.Id, item.DependsOnId);
     }
 
     [RelayCommand]
@@ -576,7 +580,7 @@ public partial class DownloadQueueViewModel : ViewModelBase
         if (item == null || _installService == null) return;
 
         _logger.LogInformation("Removing {Title} from queue", item.Title);
-        _installService.Remove(item.Id);
+        _installService.Remove(item.Id, item.DependsOnId);
     }
 
     [RelayCommand]
@@ -616,6 +620,11 @@ public partial class InstallQueueItemViewModel : ViewModelBase
 {
     [ObservableProperty]
     private Guid _id;
+
+    /// <summary>The game this was queued for, which tells apart a redistributable several games queued</summary>
+    public Guid? DependsOnId { get; private set; }
+
+    public (Guid Id, Guid? DependsOnId) Key => (Id, DependsOnId);
 
     [ObservableProperty]
     private string _title = string.Empty;
@@ -777,6 +786,7 @@ public partial class InstallQueueItemViewModel : ViewModelBase
     {
         InitSpeedChart();
         Id = item.Id;
+        DependsOnId = item.DependsOnId;
         Title = item.Title;
         CoverId = item.CoverId;
         IconId = item.IconId;
