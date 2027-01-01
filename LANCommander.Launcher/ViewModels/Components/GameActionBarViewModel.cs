@@ -212,6 +212,14 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
     [NotifyPropertyChangedFor(nameof(InstallStateDetail))]
     private bool _isUpdateAvailable;
 
+    /// <summary>
+    /// The installed mods with a newer version on the server, when only they have an update; null otherwise.
+    /// The update button then installs them.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InstallStateDetail))]
+    private string? _modUpdateTitles;
+
     // Offline mode - disables install
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanInstall))]
@@ -304,7 +312,9 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
     /// <summary>Second half of the status line: update state when installed, library state otherwise.</summary>
     public string InstallStateDetail =>
         IsInstalled
-            ? Localize(IsUpdateAvailable ? "GameStateUpdateAvailable" : "GameStateUpToDate")
+            ? IsUpdateAvailable && !string.IsNullOrEmpty(ModUpdateTitles)
+                ? string.Format(Localize("GameStateModUpdateAvailable"), ModUpdateTitles)
+                : Localize(IsUpdateAvailable ? "GameStateUpdateAvailable" : "GameStateUpToDate")
             : Localize(IsInLibrary ? "GameStateInLibrary" : "GameStateNotInLibrary");
 
     // Timer for checking running state
@@ -340,6 +350,7 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
         InstallDirectory = game.InstallDirectory;
         InstalledVersion = game.Installed ? game.InstalledVersion : null;
         OptionSchema = GameService.GetOptionSchema(game);
+        ModUpdateTitles = null;
         IsUpdateAvailable = game.IsUpdateAvailable();
 
         using var scope = _serviceProvider.CreateScope();
@@ -391,7 +402,7 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
             IsInstalled = localGame.Installed;
             InstallDirectory = localGame.InstallDirectory;
             InstalledVersion = localGame.Installed ? localGame.InstalledVersion : null;
-            IsUpdateAvailable = localGame.IsUpdateAvailable();
+            IsUpdateAvailable = localGame.IsUpdateAvailable() || ModUpdateTitles != null;
             
             await LoadPlayStatsAsync(localGame.Id);
             LoadManuals(localGame);
@@ -423,7 +434,7 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
             InstallDirectory = localGame.InstallDirectory;
             InstalledVersion = localGame.Installed ? localGame.InstalledVersion : null;
             OptionSchema = GameService.GetOptionSchema(localGame);
-            IsUpdateAvailable = localGame.IsUpdateAvailable();
+            IsUpdateAvailable = localGame.IsUpdateAvailable() || ModUpdateTitles != null;
             await LoadPlayStatsAsync(localGame.Id);
             LoadManuals(localGame);
         }
@@ -433,6 +444,7 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
             InstallDirectory = null;
             InstalledVersion = null;
             OptionSchema = game.OptionSchema;
+            ModUpdateTitles = null;
             IsUpdateAvailable = false;
             PlayTime = Localize("PlayStatNone");
             LastPlayed = Localize("LastPlayedNever");
@@ -568,7 +580,7 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
                 InstallDirectory = localGame.InstallDirectory;
                 InstalledVersion = localGame.Installed ? localGame.InstalledVersion : null;
                 OptionSchema = GameService.GetOptionSchema(localGame);
-                IsUpdateAvailable = localGame.IsUpdateAvailable();
+                IsUpdateAvailable = localGame.IsUpdateAvailable() || ModUpdateTitles != null;
                 IsInLibrary = await libraryService.IsInLibraryAsync(GameId);
                 await LoadPlayStatsAsync(localGame.Id);
                 LoadManuals(localGame);
@@ -877,6 +889,7 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
             var gameService = scope.ServiceProvider.GetRequiredService<GameService>();
             var importService = scope.ServiceProvider.GetRequiredService<ImportService>();
             var autoUpdateService = scope.ServiceProvider.GetRequiredService<AutoUpdateService>();
+            var addonUpdateService = scope.ServiceProvider.GetRequiredService<AddonUpdateService>();
             var redistributableClient = scope.ServiceProvider.GetRequiredService<RedistributableClient>();
 
             var localGame = await gameService.GetAsync(gameId);
@@ -886,7 +899,11 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
 
             if (!localGame.AutoUpdate)
             {
-                await Dispatcher.UIThread.InvokeAsync(() => IsUpdateAvailable = false);
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    ModUpdateTitles = null;
+                    IsUpdateAvailable = false;
+                });
 
                 if (localGame.InstalledVersionId is Guid frozenVersionId && !string.IsNullOrEmpty(localGame.InstallDirectory))
                 {
@@ -932,7 +949,34 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
                 }
             }
 
-            if (hasUpdate)
+            // With the game itself up to date, its mods can still have updates
+            var addonUpdates = AddonUpdates.None;
+
+            if (!hasUpdate)
+            {
+                try
+                {
+                    addonUpdates = await addonUpdateService.CheckAsync(localGame);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug(ex, "Could not check the mods of game {GameId} for updates", gameId);
+                }
+            }
+
+            var modUpdateTitles = addonUpdates.Any
+                ? string.Join(", ", addonUpdates.Outdated.Select(a => a.Title))
+                : null;
+
+            await Dispatcher.UIThread.InvokeAsync(() => ModUpdateTitles = modUpdateTitles);
+
+            if (addonUpdates.Any)
+            {
+                _logger.LogInformation("Mods of game {GameId} have updates: {Addons}", gameId, modUpdateTitles);
+
+                await Dispatcher.UIThread.InvokeAsync(() => IsUpdateAvailable = true);
+            }
+            else if (hasUpdate)
             {
                 _logger.LogInformation("Server reports update available for game {GameId}", gameId);
 
@@ -996,9 +1040,25 @@ public partial class GameActionBarViewModel : ViewModelBase, IDisposable
             if (localGame == null)
                 throw new InvalidOperationException("Game not found in local database");
 
-            _logger.LogInformation("Adding game {GameId} ({Title}) to update queue", GameId, Title);
+            // Only the mods have an update: install them again, keeping the game as it is
+            var addonUpdates = ModUpdateTitles != null
+                ? await scope.ServiceProvider.GetRequiredService<AddonUpdateService>().CheckAsync(localGame)
+                : AddonUpdates.None;
 
-            await installService.Add(localGame, localGame.InstallDirectory, waitForInstall: false);
+            if (addonUpdates.Any)
+            {
+                _logger.LogInformation("Adding game {GameId} ({Title}) to the queue to update its mods", GameId, Title);
+
+                await scope.ServiceProvider.GetRequiredService<AddonUpdateService>().QueueAsync(localGame, addonUpdates);
+            }
+            else
+            {
+                _logger.LogInformation("Adding game {GameId} ({Title}) to update queue", GameId, Title);
+
+                await installService.Add(localGame, localGame.InstallDirectory, waitForInstall: false);
+            }
+
+            ModUpdateTitles = null;
 
             StatusMessage = "Added to download queue";
             InstallRequested?.Invoke(this, EventArgs.Empty);

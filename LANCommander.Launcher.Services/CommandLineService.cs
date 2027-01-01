@@ -27,6 +27,7 @@ namespace LANCommander.Launcher.Services
         RedistributableClient redistributableClient,
         ServerClient serverClient,
         IConnectionClient connectionClient,
+        AddonUpdateService addonUpdateService,
         SettingsProvider<Settings.Settings> settingsProvider) : BaseService(logger)
     {
         public async Task ParseCommandLineAsync(string[] args)
@@ -422,6 +423,9 @@ namespace LANCommander.Launcher.Services
                 if (game is not { Installed: true })
                     throw new InvalidOperationException($"{game?.Title ?? "The game"} isn't installed");
 
+                // Steam starts games this way, so their updates and their mods' are installed here first
+                game = await UpdateBeforeRunAsync(game);
+
                 var actions = (await gameClient.GetActionsAsync(game.InstallDirectory, game.Id))?.ToList() ?? [];
 
                 // An action that was asked for but doesn't exist isn't replaced with a different one
@@ -442,6 +446,68 @@ namespace LANCommander.Launcher.Services
 
                 Environment.ExitCode = 1;
             }
+        }
+
+        /// <summary>
+        /// Installs the game's update and its mods' before it starts, when the game takes updates. Without a
+        /// connection to the server, or when an update fails, the game starts as it is.
+        /// </summary>
+        private async Task<Data.Models.Game> UpdateBeforeRunAsync(Data.Models.Game game)
+        {
+            if (!game.AutoUpdate || connectionClient.IsOfflineMode())
+                return game;
+
+            try
+            {
+                using (CancelInstallOnTermination())
+                {
+                    if (await gameClient.CheckForUpdateAsync(game.Id, game.InstalledVersion, game.InstalledVersionId))
+                    {
+                        Logger.LogInformation("Updating {GameTitle} before it starts", game.Title);
+
+                        // The queue goes by the library's latest version, as after the launcher's own check
+                        await importService.ImportGameAsync(game.Id);
+                        game = await gameService.ReloadAsync(game) ?? game;
+
+                        await installService.Add(game, game.InstallDirectory);
+                        await installService.Next();
+
+                        game = await ReportQueuedAsync(game, "updated");
+                    }
+
+                    var addonUpdates = await addonUpdateService.CheckAsync(game);
+
+                    if (addonUpdates.Any)
+                    {
+                        Logger.LogInformation("Updating the mods of {GameTitle} before it starts", game.Title);
+
+                        await addonUpdateService.QueueAsync(game, addonUpdates, waitForInstall: true);
+                        await installService.Next();
+
+                        game = await ReportQueuedAsync(game, "given its mods' updates");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Could not update {GameTitle}, starting it as it is", game.Title);
+            }
+
+            return game;
+        }
+
+        /// <summary>Logs how the game's queued install went and reads the game as the queue saved it</summary>
+        private async Task<Data.Models.Game> ReportQueuedAsync(Data.Models.Game game, string what)
+        {
+            var item = installService.Queue.LastOrDefault(i => i.Id == game.Id);
+
+            if (item?.Status == InstallStatus.Complete)
+                Logger.LogInformation("{GameTitle} was {What}", game.Title, what);
+            else
+                Logger.LogWarning("{GameTitle} was not {What} ({Status}), starting it as it is", game.Title, what, item?.Status);
+
+            // The queue saves the game through its own database context
+            return await gameService.ReloadAsync(game) ?? game;
         }
 
         /// <summary>

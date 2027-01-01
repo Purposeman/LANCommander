@@ -90,6 +90,7 @@ namespace LANCommander.Launcher.Services.Extensions
             services.AddScoped<CompanyService>();
             services.AddScoped<InstallService>();
             services.AddScoped<AutoUpdateService>();
+            services.AddScoped<AddonUpdateService>();
             services.AddScoped<EngineService>();
             services.AddScoped<GameService>();
             services.AddScoped<GameListingService>();

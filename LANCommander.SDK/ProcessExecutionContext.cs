@@ -234,6 +234,11 @@ namespace LANCommander.SDK
             if (!String.IsNullOrWhiteSpace(args))
                 Process.StartInfo.Arguments += " " + args;
 
+            // Archives don't keep the executable bit, so a program or script built for this platform
+            // wouldn't start here, and the shell would try to open it as a document instead
+            if (action.Platforms != RuntimePlatform.None && CompatibilityResolver.IsNativelyRunnable(action.Platforms))
+                EnsureExecutable(Process.StartInfo.FileName);
+
             ApplyCompatibilityOptions(manifest, action, installDirectory);
 
             logger?.LogTrace("Running game executable");
@@ -261,6 +266,34 @@ namespace LANCommander.SDK
             finally
             {
                 started?.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// Makes a program the action starts executable on Linux and macOS, where an archive doesn't keep
+        /// the executable bit. Nothing changes on Windows, for a missing file, or for one that already is.
+        /// </summary>
+        private void EnsureExecutable(string path)
+        {
+            if (OperatingSystem.IsWindows() || String.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                return;
+
+            const UnixFileMode executable = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+
+            try
+            {
+                var mode = File.GetUnixFileMode(path);
+
+                if ((mode & UnixFileMode.UserExecute) != 0)
+                    return;
+
+                File.SetUnixFileMode(path, mode | executable);
+
+                logger?.LogInformation("Made {Path} executable", path);
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning(ex, "Could not make {Path} executable", path);
             }
         }
 
