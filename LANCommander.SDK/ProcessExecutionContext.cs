@@ -235,9 +235,9 @@ namespace LANCommander.SDK
                 Process.StartInfo.Arguments += " " + args;
 
             // Archives don't keep the executable bit, so a program or script built for this platform
-            // wouldn't start here, and the shell would try to open it as a document instead
-            if (action.Platforms != RuntimePlatform.None && CompatibilityResolver.IsNativelyRunnable(action.Platforms))
-                EnsureExecutable(Process.StartInfo.FileName);
+            // wouldn't start here, and the shell would try to open it as a document instead. Whether the
+            // file is one is read from the file, as an action's platforms are often left at "all".
+            EnsureExecutable(Process.StartInfo.FileName, Process.StartInfo.WorkingDirectory);
 
             ApplyCompatibilityOptions(manifest, action, installDirectory);
 
@@ -271,12 +271,24 @@ namespace LANCommander.SDK
 
         /// <summary>
         /// Makes a program the action starts executable on Linux and macOS, where an archive doesn't keep
-        /// the executable bit. Nothing changes on Windows, for a missing file, or for one that already is.
+        /// the executable bit. Only a native program (ELF or Mach-O) or a script (#!) is made executable, so a
+        /// Windows program or a document stays as it is. A relative path is read from the working directory.
+        /// Nothing changes on Windows, for a missing file, or for one that already is executable.
         /// </summary>
-        private void EnsureExecutable(string path)
+        private void EnsureExecutable(string path, string workingDirectory)
         {
-            if (OperatingSystem.IsWindows() || String.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            if (OperatingSystem.IsWindows() || String.IsNullOrWhiteSpace(path))
                 return;
+
+            // A path without a folder is the action's own file in its working directory
+            if (!Path.IsPathRooted(path) && !String.IsNullOrWhiteSpace(workingDirectory))
+                path = Path.Combine(workingDirectory, path);
+
+            if (!File.Exists(path))
+            {
+                logger?.LogDebug("Not making {Path} executable, as there is no such file", path);
+                return;
+            }
 
             const UnixFileMode executable = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
 
@@ -284,7 +296,7 @@ namespace LANCommander.SDK
             {
                 var mode = File.GetUnixFileMode(path);
 
-                if ((mode & UnixFileMode.UserExecute) != 0)
+                if ((mode & UnixFileMode.UserExecute) != 0 || !IsNativeProgramOrScript(path))
                     return;
 
                 File.SetUnixFileMode(path, mode | executable);
@@ -295,6 +307,33 @@ namespace LANCommander.SDK
             {
                 logger?.LogWarning(ex, "Could not make {Path} executable", path);
             }
+        }
+
+        /// <summary>Whether the file starts like an ELF or Mach-O program, or a script with #!</summary>
+        private static bool IsNativeProgramOrScript(string path)
+        {
+            var start = new byte[4];
+
+            using (var stream = File.OpenRead(path))
+            {
+                if (stream.Read(start, 0, start.Length) < 2)
+                    return false;
+            }
+
+            // #!
+            if (start[0] == '#' && start[1] == '!')
+                return true;
+
+            var magic = BitConverter.ToUInt32(start, 0);
+
+            return magic switch
+            {
+                0x464C457F => true,                          // \x7FELF
+                0xFEEDFACE or 0xFEEDFACF => true,            // Mach-O, 32/64-bit
+                0xCEFAEDFE or 0xCFFAEDFE => true,            // Mach-O, other byte order
+                0xBEBAFECA or 0xCAFEBABE => true,            // Mach-O universal
+                _ => false,
+            };
         }
 
         /// <summary>
